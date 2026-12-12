@@ -82,18 +82,20 @@ impl BimApp {
         self.run_loaded = category;
     }
 
-    /// The Structure tab: Revit's Structure panel (a column, a beam, a structural floor) and its Foundation panel.
+    /// The Structure tab, as the reference has it: Structure (a beam, a wall, a column, a structural floor), Connection,
+    /// Foundation, Reinforcement, BIMCraft's Quantities and Framing, then Model, Opening, Datum and Work Plane.
     pub(crate) fn structure_tab(&mut self, ui: &mut Ui) {
         self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
         panel(ui, "Structure", |ui| {
-            let tools: [(Icon, &str, &str, Tool); 2] = [
-                (Icon::Column, "Column", msg!("Structural Column (CL): click where it stands"), Tool::Stand("structuralcolumn")),
+            let tools: [(Icon, &str, &str, Tool); 3] = [
                 (
                     Icon::Beam,
                     "Beam",
                     msg!("Beam (BM): click its start and its end; a chain of clicks makes a beam for each step"),
                     Tool::Run("beam", None),
                 ),
+                (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain"), Tool::Wall(Vec::new())),
+                (Icon::Column, "Column", msg!("Structural Column (CL): click where it stands"), Tool::Stand("structuralcolumn")),
             ];
             for (icon, label, tip, tool) in tools {
                 if big_button(ui, icon, label, same_tool(&self.tool, &tool), tip).clicked() {
@@ -103,6 +105,23 @@ impl BimApp {
             let tip = msg!("Floor: Structural (SB): click inside the walls to floor them with a slab that carries load");
             if big_button(ui, Icon::Floor, "Floor: Structural", self.tool == Tool::Floor && self.floor_structural, tip).clicked() {
                 self.structural_floor();
+            }
+        });
+        crate::missing::panel(ui, msg!("Connection"));
+        panel(ui, msg!("Foundation"), |ui| {
+            let tools: [(Icon, &str, &str, Tool); 2] = [
+                (Icon::Footing, "Isolated Footing", msg!("Isolated Footing (FI): click where the footing goes"), Tool::Stand("footing")),
+                (
+                    Icon::WallFooting,
+                    "Wall Footing",
+                    msg!("Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"),
+                    Tool::Run("stripfooting", None),
+                ),
+            ];
+            for (icon, label, tip, tool) in tools {
+                if big_button(ui, icon, label, same_tool(&self.tool, &tool), tip).clicked() {
+                    self.set_tool(tool);
+                }
             }
         });
         panel(ui, msg!("Reinforcement"), |ui| {
@@ -185,22 +204,10 @@ impl BimApp {
                 self.open_framing_info();
             }
         });
-        panel(ui, msg!("Foundation"), |ui| {
-            let tools: [(Icon, &str, &str, Tool); 2] = [
-                (Icon::Footing, "Isolated Footing", msg!("Isolated Footing (FI): click where the footing goes"), Tool::Stand("footing")),
-                (
-                    Icon::WallFooting,
-                    "Wall Footing",
-                    msg!("Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"),
-                    Tool::Run("stripfooting", None),
-                ),
-            ];
-            for (icon, label, tip, tool) in tools {
-                if big_button(ui, icon, label, same_tool(&self.tool, &tool), tip).clicked() {
-                    self.set_tool(tool);
-                }
-            }
-        });
+        self.model_panel(ui, true);
+        self.opening_panel(ui);
+        self.datum_panel(ui);
+        self.work_plane_panel(ui);
     }
 
     /// The walls, floors and roofs selected: what Frame and Remove Framing act on, and how many of each.
