@@ -5725,7 +5725,11 @@ impl BimApp {
                     (&mut s.annotation, Snap::Anchor, msg!("Where a note, dimension, tag, spot elevation, section or elevation mark, detail group or repeating detail is placed")),
                     (&mut s.cloud, Snap::Point, msg!("A scan's points where the plan's cut plane cuts it, to trace what was measured")),
                 ];
+                let bulk = crate::popup::selection_buttons(ui, true);
                 for (on, kind, tip) in kinds {
+                    if let Some(selected) = bulk {
+                        *on = selected;
+                    }
                     ui.checkbox(on, t(kind.name())).on_hover_text(t(tip));
                 }
                 ui.add_space(8.0);
