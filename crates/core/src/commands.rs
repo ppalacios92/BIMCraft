@@ -4086,6 +4086,18 @@ pub static ALL: &[Command] = &[
     )
     .menu("View > User Interface"),
     edit(
+        "view_title",
+        ui_msg!("View Titles"),
+        &[],
+        "{name, scale?, scale_prefix?} | null: how a view's title is lettered under it on a sheet: its name in text type \
+         `name` (bold and underlined as that type is; its underline stands for the rule), its scale under it in text type \
+         `scale` (the name's where not given), after `scale_prefix` (\"ESC \" gives ESC 1 : 100). Null gives back the \
+         built-in title. Both are text types of the project's (`text_type`), which can't be deleted while it letters in them. \
+         Replies with the view title",
+        view_title_command,
+    )
+    .menu("View > Sheet Composition"),
+    edit(
         "phase_filter",
         ui_msg!("Phase Filter"),
         &[],
@@ -17398,6 +17410,9 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             }
             m.text_types.remove(&name);
             rename_entry(m, &LibKind::TextType, &name, &to);
+            if let Some(v) = &mut m.view_title {
+                v.renamed(&name, &to);
+            }
             to
         }
         _ => name,
@@ -25232,6 +25247,14 @@ fn browser_organization(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "params are {views?, sheets?, schedules?}"));
     }
     crate::browser::command(s.model_mut(), p).map_err(|e| bad(c, e))
+}
+
+fn view_title_command(s: &mut Session, p: &Value) -> R {
+    let c = "view_title";
+    if !p.is_object() && !p.is_null() {
+        return Err(bad(c, "params are {name, scale?, scale_prefix?} or null"));
+    }
+    crate::view_title::command(s.model_mut(), p).map_err(|e| bad(c, e))
 }
 
 fn modify(s: &mut Session, p: &Value) -> R {
