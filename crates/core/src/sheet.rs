@@ -224,15 +224,24 @@ const GAP: f64 = 10.0;
 const UNDER: f64 = 15.0;
 
 /// A view's title laid out in the project's view title ([`crate::view_title`]): its name and its scale line, mm; none
-/// where the project has none, or lacks a text type it names.
-fn title_layouts(m: &Model, name: &str, scale: f64) -> Option<(crate::text::Layout, crate::text::Layout)> {
+/// where the project has none, or lacks a text type it names. A view with no scale of its own (`None`, a 3D view: a
+/// picture, never measured) has its scale line's prefix alone (`ESC`).
+fn title_layouts(m: &Model, name: &str, scale: Option<f64>) -> Option<(crate::text::Layout, crate::text::Layout)> {
     let v = m.view_title.as_ref()?;
     let lay = |t: &str, text: &str| {
         let t = m.text_types.get(t)?;
         Some(crate::text::layout(t, text, &crate::text::styles(t, text, false, &[])))
     };
-    let scale = format!("{}{}", v.scale_prefix, m.units.scale(scale));
+    let scale = match scale {
+        Some(scale) => format!("{}{}", v.scale_prefix, m.units.scale(scale)),
+        None => v.scale_prefix.trim_end().to_string(),
+    };
     Some((lay(&v.name, name)?, lay(v.scale_type(), &scale)?))
+}
+
+/// The scale a view's title and its sheet's title block give for it: none for a 3D view, a picture no one measures.
+fn measured(m: &Model, view: impl Key, scale: f64) -> Option<f64> {
+    (!matches!(m.elements.get(view), Some(Element::View3D(_)))).then_some(scale)
 }
 
 /// The gap between a view and its title, and between the title's name and its scale, mm.
@@ -255,7 +264,7 @@ fn footprint(m: &Model, view: impl Key, scale: f64, angle: f64, detail_number: O
         return Some([-across, -up, across, up]);
     }
     let name = viewport_title(m, view, detail_number);
-    if let Some((n, sc)) = title_layouts(m, &name, scale) {
+    if let Some((n, sc)) = title_layouts(m, &name, measured(m, view, scale)) {
         let under = (TITLE_GAP * 2.0 + n.height + sc.height).max(UNDER);
         return Some([-across, -up - under, across.max(-across + ROOM + n.width.max(sc.width)), up]);
     }
@@ -745,7 +754,11 @@ pub fn title_values(m: &Model, id: impl Key) -> std::collections::BTreeMap<Strin
         .on_sheet(id)
         .into_iter()
         .filter_map(|v| match m.elements.get(v) {
-            Some(Element::Viewport(vp)) if vp.sheet == guid && !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) => Some(vp),
+            Some(Element::Viewport(vp))
+                if vp.sheet == guid && !matches!(m.elements.get(vp.view), Some(Element::Schedule(_) | Element::View3D(_))) =>
+            {
+                Some(vp)
+            }
             _ => None,
         })
         .collect();
@@ -939,7 +952,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             let (across, up) = (w_mm / 2.0 * cos + h_mm / 2.0 * sin, w_mm / 2.0 * sin + h_mm / 2.0 * cos);
             (vp.at.0 - across + ROOM, vp.at.1 - up)
         };
-        if let Some((n, sc)) = title_layouts(m, &name, vp.scale) {
+        if let Some((n, sc)) = title_layouts(m, &name, measured(m, vp.view, vp.scale)) {
             let (nt, st) = m.view_title.as_ref().map(|v| (v.name.clone(), v.scale_type().to_string())).unwrap_or_default();
             let color = |t: &str| m.text_types.get(t).map_or(INK, |t| crate::render::Rgb(t.color[0], t.color[1], t.color[2]));
             let top = y - TITLE_GAP;
