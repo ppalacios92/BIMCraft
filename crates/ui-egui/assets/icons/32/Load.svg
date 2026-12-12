@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Load</title>
+<g transform="translate(0.24 0.24) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h12" fill="none"/>
+<path d="M6 4v10 M12 4v10 M18 4v10" fill="none"/>
+<path d="M4 12l2 3 2-3z M10 12l2 3 2-3z M16 12l2 3 2-3z" fill="#858583"/>
+<path d="M3 18.5h18v2.5H3z" fill="#dededc"/>
+</g>
+</g>
+</svg>

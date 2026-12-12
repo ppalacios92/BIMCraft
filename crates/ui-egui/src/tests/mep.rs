@@ -675,7 +675,7 @@ fn the_electrical_tab_loads_the_arei_symbols_on_request_and_only_once() {
     let mut h = app(BOX);
     // A new project doesn't come with them.
     assert!(!h.state().session.model.families.contains_key("Switch, single-pole"));
-    press(&mut h, "Electrical");
+    press(&mut h, "Systems");
     press(&mut h, "Load AREI Symbols");
     let families = |h: &Harness<BimApp>| h.state().session.model.families.clone();
     let loaded = families(&h);
@@ -877,7 +877,7 @@ fn create_circuit_puts_the_selected_devices_on_the_selected_board_and_selects_it
 fn create_circuit_says_what_is_missing_and_makes_nothing() {
     let mut h = app(BOX);
     // The tab first: a selected board's palette has a group of the same name.
-    press(&mut h, "Electrical");
+    press(&mut h, "Systems");
     let board = board_selected(&mut h, [1000, 1000]);
     press(&mut h, "Create Circuit");
     assert!(h.state().status.error, "a board with no devices: {}", h.state().status.text);
@@ -929,7 +929,7 @@ fn board_with_a_circuit(h: &mut Harness<BimApp>) -> (Id, Id, Id) {
 #[test]
 fn electrical_panel_schedule_makes_the_selected_boards_schedule_and_opens_it() {
     let mut h = app(BOX);
-    press(&mut h, "Electrical");
+    press(&mut h, "Systems");
     let board = board_selected(&mut h, [1000, 1000]);
     press(&mut h, "Panel Schedule");
     let [view] = ids(&h, "panelschedule")[..] else { panic!("one panel schedule: {:?}", ids(&h, "panelschedule")) };

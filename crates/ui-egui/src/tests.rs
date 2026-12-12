@@ -1582,7 +1582,8 @@ fn keys_for_tools_bimcraft_lacks_are_bound_to_nothing_rather_than_to_another_too
 
 #[test]
 fn the_level_and_grid_tools_add_datums() {
-    let mut h = app("");
+    // Wide: at 1280 the Architecture tab hands Datum's Grid over to the panel's list.
+    let mut h = wide("");
     tool(&mut h, "Level");
     assert_eq!(h.get_by_label("Elevation").value().as_deref(), Some("6000"), "the Options Bar proposes the next elevation");
     press(&mut h, "Create");
@@ -1680,7 +1681,11 @@ fn new_asks_before_dropping_unsaved_changes() {
 
 #[test]
 fn the_ribbon_has_revit_tabs_and_a_contextual_tab_for_the_tool_or_selection() {
+    // 1920 wide: a selected wall's Modify tab, with the reference's Geometry, Controls, Measure and Create panels, shows Delete
+    // on the ribbon only this wide.
     let mut h = wide(SAMPLE);
+    h.set_size(vec2(1920.0, 800.0));
+    h.run();
     for label in ["File", "Architecture", "View", "Wall"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
@@ -2945,6 +2950,9 @@ fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
 #[test]
 fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     let mut h = app_at(BOX, 0.05);
+    // Wide: at 1280 the View tab hands Sheet Composition's tools over to the panel's list.
+    h.set_size(vec2(1600.0, 800.0));
+    h.run();
     press(&mut h, "View");
     press(&mut h, "Sheet");
     let sheets = ids(&h, "sheet");
@@ -3965,7 +3973,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         h.run();
         let tr = |en: &'static str| crate::lang::translated_in(l, en).unwrap_or(en);
         let mut missed = Vec::new();
-        for tab in ["Architecture", "Annotate", "Massing", "View", "Manage", "Modify"] {
+        for tab in ["Architecture", "Annotate", "Massing & Site", "View", "Manage", "Modify"] {
             press(&mut h, tr(tab));
             missed.extend(english(&h, l));
         }
@@ -4000,7 +4008,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         }
         // The Mass tool with its Options Bar and prompts, and the Massing tab with a mass selected.
         key(&mut h, Key::Escape);
-        press(&mut h, tr("Massing"));
+        press(&mut h, tr("Massing & Site"));
         press(&mut h, tr("Mass"));
         click(&mut h, P2(4000.0, 3000.0));
         missed.extend(english(&h, l));
@@ -4009,7 +4017,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         key(&mut h, Key::Escape);
         key(&mut h, Key::Escape);
         click(&mut h, P2(2000.0, 1000.0));
-        press(&mut h, tr("Massing"));
+        press(&mut h, tr("Massing & Site"));
         missed.extend(english(&h, l));
         // Project Parameters; New Schedule; a schedule, its properties' every tab.
         key(&mut h, Key::Escape);
@@ -6706,16 +6714,14 @@ fn ph_and_do_open_phasing_and_design_options_and_so_do_the_manage_tabs_buttons()
 #[test]
 fn a_ribbon_tab_wider_than_the_window_folds_its_last_panels_to_buttons_that_list_their_tools() {
     let mut h = app(BOX);
-    // Narrow enough that Manage folds its last panels: at 970 Settings, handing its last tools over, makes room enough for
-    // Design Options to stay whole.
-    h.set_size(vec2(945.0, 800.0));
+    // Narrow enough that Manage folds its later panels, Design Options among them, while Settings keeps its first tools.
+    h.set_size(vec2(1280.0, 800.0));
     h.run();
     let window = h.ctx.content_rect().right();
-    // Set, not pressed: this narrow, the tab strip clips the Manage tab (its button runs from about 924 to 993, past the strip's
-    // end), so a click on it lands outside the strip and does nothing, upstream too.
+    // Set, not pressed: the tab strip may clip the Manage tab, and a click outside the strip does nothing.
     h.state_mut().tab = Tab::Manage;
     h.run();
-    assert!(h.query_by_label("Design Options").is_none(), "the last panel is folded at {window}");
+    assert!(h.query_by_label("Design Options").is_none(), "a later panel is folded at {window}");
     assert!(h.get_by_label("Design Options ▾").rect().right() <= window, "to one button, in the window");
     assert!(h.get_by_label("Materials").rect().left() >= 0.0, "and the first panel is as it was");
     // The folded panel lists its tools, and a tool there works as on the ribbon.
@@ -6742,8 +6748,8 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
         h.state_mut().tab = tab;
         h.run();
         if tool == "Place View" {
-            // It places a view on a sheet that is open.
-            press(&mut h, "Sheet");
+            // It places a view on a sheet that is open, made from the same list.
+            from_list(&mut h, panel, "Sheet");
         }
         from_list(&mut h, panel, tool);
         if h.query_by_label(choice).is_none() {
@@ -7456,7 +7462,7 @@ fn the_door_tool_places_the_projects_single_door_of_a_family_and_the_type_select
 
 /// A tool or button from the Massing tab.
 fn massing(h: &mut Harness<BimApp>, label: &str) {
-    press(h, "Massing");
+    press(h, "Massing & Site");
     press(h, label);
 }
 
@@ -7622,6 +7628,7 @@ mod reinforce;
 mod renovation;
 mod revit;
 mod ribbon_fit;
+mod ribbon_layout;
 mod rooms;
 mod run_script_shortcut;
 mod scale;

@@ -31,7 +31,8 @@ pub(crate) enum Fit {
 
 /// A panel as the last frame drew it: its name, how wide it is with every tool shown and as it was drawn, how many tools it
 /// has, whether it is kept whole ([`kept`]), the others making room before it, and whether it makes room first
-/// ([`yielding`]); and how wide it is showing its first so many tools, as measured when it showed them all.
+/// ([`yielding`]); how wide it is showing its first so many tools, as measured when it showed them all; and how many of its
+/// last tools are spare ([`spare_next`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Seen {
     name: String,
@@ -41,6 +42,8 @@ pub(crate) struct Seen {
     kept: bool,
     yields: bool,
     widths: Vec<f32>,
+    /// How many of its last tools are spare: greyed, not in BIMCraft yet (`missing.rs`), handed over before any working tool.
+    spare: usize,
 }
 
 impl Seen {
@@ -102,6 +105,8 @@ thread_local! {
     static KEEP: Cell<bool> = const { Cell::new(false) };
     /// Whether the panel drawn next makes room before the others ([`yielding`]).
     static YIELD: Cell<bool> = const { Cell::new(false) };
+    /// Whether the tool drawn next is spare ([`spare_next`]), and how many of the last tools of the panel being drawn are.
+    static SPARE: Cell<(bool, usize)> = const { Cell::new((false, 0)) };
     /// Whether the tab being drawn has been drawn before, so its panels' fit (which tools show) is known: its first frame lays out
     /// every tool, whatever the room.
     static FITTED: Cell<bool> = const { Cell::new(true) };
@@ -330,6 +335,12 @@ pub(crate) fn skipping_select() -> bool {
     SKIP_SELECT.with(Cell::get)
 }
 
+/// Marks the tool drawn next as spare: greyed, not in BIMCraft yet (`missing.rs`). A panel's spare last tools are handed over to
+/// its list, and a panel of spare tools alone folds, before any other panel gives a working tool up.
+pub(crate) fn spare_next() {
+    SPARE.with(|s| s.set((true, s.get().1)));
+}
+
 /// Counts a ribbon tool, and says whether its panel has handed it over to its list: then it isn't drawn on the ribbon. A
 /// handed-over tool takes no room and has no name, so it's found only in the list.
 pub(crate) fn handed_over(ui: &mut Ui) -> Option<Response> {
@@ -338,6 +349,11 @@ pub(crate) fn handed_over(ui: &mut Ui) -> Option<Response> {
     }
     let (n, shown) = TOOLS.with(Cell::get);
     TOOLS.with(|t| t.set((n + 1, shown)));
+    // A spare tool adds to its panel's spare tail; a working one after it starts the tail again.
+    SPARE.with(|s| {
+        let (next, tail) = s.get();
+        s.set((false, if next { tail + 1 } else { 0 }));
+    });
     // Where what its panel has drawn so far ends: a ui with nothing in it yet (a tool's own scope, a column's first) begins a gap
     // after it.
     let drawn = ui.min_rect();
@@ -406,7 +422,35 @@ pub(crate) fn push_right(ui: &mut Ui, width: f32) {
 /// first, and hand over all but their first tool at most; kept panels last, once every other has folded.
 pub(crate) fn fits(seen: &[Seen], whole: f32, room: f32) -> Vec<(String, Fit)> {
     let mut over = whole - room;
-    let mut fits = Vec::new();
+    let mut fits: Vec<(String, Fit)> = Vec::new();
+    // The spare tools first, from the last panel back: a panel of them alone folds, another hands its spare tail over, as much of
+    // it as makes the room.
+    for p in seen.iter().rev().filter(|p| p.spare > 0) {
+        if over <= 0.0 {
+            break;
+        }
+        if p.spare >= p.tools {
+            if p.natural > FOLDED {
+                over -= p.natural - FOLDED;
+                fits.push((p.name.clone(), Fit::Fold));
+            }
+            continue;
+        }
+        let least = p.tools - p.spare;
+        let k = (least..p.tools).rev().find(|&k| p.makes(k) >= over).unwrap_or(least);
+        over -= p.makes(k);
+        fits.push((p.name.clone(), Fit::Show(k)));
+    }
+    // What a panel already made room by, so asking more of it counts only what more it makes.
+    let made = |fits: &[(String, Fit)], p: &Seen| match fits.iter().find(|(n, _)| *n == p.name).map(|(_, f)| *f) {
+        Some(Fit::Show(k)) => p.makes(k),
+        Some(Fit::Fold) => (p.natural - FOLDED).max(0.0),
+        None => 0.0,
+    };
+    let set = |fits: &mut Vec<(String, Fit)>, p: &Seen, fit: Fit| match fits.iter_mut().find(|(n, _)| *n == p.name) {
+        Some(f) => f.1 = fit,
+        None => fits.push((p.name.clone(), fit)),
+    };
     let rank = |p: &Seen| {
         if p.yields {
             0
@@ -421,23 +465,29 @@ pub(crate) fn fits(seen: &[Seen], whole: f32, room: f32) -> Vec<(String, Fit)> {
         if over <= 0.0 {
             break;
         }
+        let before = made(&fits, p);
+        // Folded already, as a panel of spare tools alone: it has nothing more to give.
+        if before > 0.0 && matches!(fits.iter().find(|(n, _)| *n == p.name), Some((_, Fit::Fold))) {
+            continue;
+        }
         // A yielding panel hands over what it can and keeps its first tool: it never folds, and the rest is the others'.
         if p.yields {
-            let k = (1..p.tools).rev().find(|&k| p.makes(k) >= over).unwrap_or(1);
-            if k < p.tools {
-                over -= p.makes(k);
-                fits.push((p.name.clone(), Fit::Show(k)));
+            let k = (1..p.tools).rev().find(|&k| p.makes(k) - before >= over).unwrap_or(1);
+            if k < p.tools && p.makes(k) > before {
+                over -= p.makes(k) - before;
+                set(&mut fits, p, Fit::Show(k));
             }
             continue;
         }
-        if let Some(k) = (1..p.tools).rev().find(|&k| p.makes(k) >= over) {
-            over -= p.makes(k);
-            fits.push((p.name.clone(), Fit::Show(k)));
+        if let Some(k) = (1..p.tools).rev().find(|&k| p.makes(k) - before >= over) {
+            over -= p.makes(k) - before;
+            set(&mut fits, p, Fit::Show(k));
             break;
         }
-        if p.natural > FOLDED {
-            over -= p.natural - FOLDED;
-            fits.push((p.name.clone(), Fit::Fold));
+        // Folded, it is FOLDED wide: only worth it if that is narrower than handing its spare tools over left it.
+        if p.natural - FOLDED > before {
+            over -= p.natural - FOLDED - before;
+            set(&mut fits, p, Fit::Fold);
         }
     }
     // A panel folded on the way may not have been needed: the ones before it, asked after, can make more room than was left
@@ -491,8 +541,15 @@ pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
 /// A ribbon panel: its tools over its name, which lists them (on a family's tab, only while some are handed over); or, folded,
 /// one button that does. Taken out of the window, it is drawn in Edit Tools alone, dimmed, under an empty box that brings it
 /// back.
-pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
+pub(crate) fn panel(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     let (kept, yields) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
+    // The tools the reference has here and BIMCraft not yet come after the panel's own, greyed (`missing.rs`).
+    let tab = CURRENT_TAB.with(|t| t.borrow().clone());
+    let mut own = add;
+    let mut add = |ui: &mut Ui| {
+        own(ui);
+        crate::missing::tools(ui, &tab, title);
+    };
     // A panel the project's scale leaves out: not drawn, on the ribbon or in the Tools palette.
     if scale_hides(title) {
         return;
@@ -548,6 +605,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         _ => usize::MAX,
     };
     TOOLS.with(|t| t.set((0, shows)));
+    SPARE.with(|s| s.set((false, 0)));
     REACH.with(|r| *r.borrow_mut() = fit.is_none().then(Vec::new));
     // Where its tools' row begins, and how wide its name's row is at least.
     let mut row_at = (0.0, 0.0);
@@ -624,6 +682,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
     };
     let tools = TOOLS.with(Cell::get).0;
     TOOLS.with(|t| t.set((0, usize::MAX)));
+    let spare = SPARE.with(|s| s.replace((false, 0))).1.min(tools);
     // How wide it is with every tool shown, and showing its first so many: as drawn when it showed them all, else as it was then.
     let (natural, widths) = match fit {
         None => {
@@ -655,7 +714,7 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
             (natural, widths)
         }
     };
-    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, tools, kept, yields, widths }));
+    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, tools, kept, yields, widths, spare }));
     // A hairline between panels, short of the card's edges.
     let (rule, _) = ui.allocate_exact_size(vec2(RULE, ui.available_height().max(70.0)), Sense::hover());
     ui.painter().vline(rule.center().x, rule.y_range().shrink(4.0), Stroke::new(1.0, pal().border));
