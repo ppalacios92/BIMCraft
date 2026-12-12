@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Bolt</title>
+<g transform="translate(0.24 0.24) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h12v4H6z" fill="#dededc"/>
+<path d="M9.5 8h5v13h-5z" fill="#f4f4f2"/>
+<path d="M10 4v4 M14 4v4 M9.5 13.5l5-1 M9.5 16l5-1 M9.5 18.5l5-1" fill="none"/>
+</g>
+</g>
+</svg>
