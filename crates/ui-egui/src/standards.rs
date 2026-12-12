@@ -903,6 +903,12 @@ impl BimApp {
                 });
 
                 ui.separator();
+                if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                    d.adapt_units = on;
+                    d.adapt_line_weights = on;
+                    d.adapt_object_styles = on;
+                    d.adopt_dimensions = on;
+                }
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
                     ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
