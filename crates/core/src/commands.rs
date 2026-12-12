@@ -3906,7 +3906,7 @@ pub static ALL: &[Command] = &[
          `no_fill: true` leaves model surfaces outline-only in plans and ceiling plans, independently for cut and projection; \
          false restores paint and null inherits. It does not affect sections or 3D. \
          Projection is what a plan sees below its cut plane, a section beyond its line and the annotation; cut is what the view \
-         cuts; `fill` is the cut's poché, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
+         cuts; `fill` is the cut's poché, a projection's the fill of a floor a plan sees below its cut, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
          projection's `color` is the colour of the edges (weight and dash draw lines, and those are vectors). Halftone draws it \
          halfway to the paper; transparency (percent) sees through it in a 3D view. `scan` is what a point cloud's points are \
          coloured by (Revit's Color Mode): {by: normal | elevation | intensity, low?, high?}, `normal` their own colours, \
