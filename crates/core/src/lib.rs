@@ -391,6 +391,9 @@ pub mod view3d;
 pub mod view_range;
 #[cfg(test)]
 mod view_range_tests;
+pub mod view_title;
+#[cfg(test)]
+mod view_title_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
 #[cfg(test)]
