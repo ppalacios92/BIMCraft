@@ -119,7 +119,7 @@ fn query_shown(h: &Harness<BimApp>) -> String {
 #[test]
 fn the_massing_tab_has_the_site_tools() {
     let mut h = app(BOX);
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     for label in ["Import from OpenStreetMap", "Build Shell", "Mass"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
@@ -128,7 +128,7 @@ fn the_massing_tab_has_the_site_tools() {
 /// The area box of Import from OpenStreetMap on a box of degrees, and its map open.
 fn area_map(fake: Arc<Fake>) -> Harness<'static, BimApp> {
     let mut h = located(fake);
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     pick(&mut h, Role::RadioButton, "A box of degrees");
     press(&mut h, "Pick on Map…");
@@ -176,7 +176,7 @@ fn with_no_fetcher_or_no_tiles_the_map_is_lines_and_the_box_can_still_be_drawn()
         .execute("location", &json!({"name": name, "crs": "EPSG:32723", "latitude": HOME.1, "longitude": HOME.0}))
         .unwrap();
     h.run();
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     pick(&mut h, Role::RadioButton, "A box of degrees");
     press(&mut h, "Pick on Map…");
@@ -209,7 +209,7 @@ fn with_no_fetcher_or_no_tiles_the_map_is_lines_and_the_box_can_still_be_drawn()
 fn import_from_openstreetmap_fetches_on_a_thread_and_makes_the_buildings_in_one_step() {
     let fake = Arc::new(Fake::new());
     let mut h = located(fake.clone());
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
     until_fetched(&mut h);
@@ -228,7 +228,7 @@ fn import_from_openstreetmap_fetches_on_a_thread_and_makes_the_buildings_in_one_
 fn a_fetch_that_fails_says_why_in_the_box_and_changes_nothing() {
     let fake = Arc::new(Fake { fail: Some("the server is busy".into()), ..Fake::new() });
     let mut h = located(fake);
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
     until_fetched(&mut h);
@@ -241,14 +241,14 @@ fn a_fetch_that_fails_says_why_in_the_box_and_changes_nothing() {
 #[test]
 fn a_box_over_the_area_cap_cannot_be_fetched_and_without_a_place_is_refused() {
     let mut h = located(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     type_into(&mut h, "Distance round the origin (m)", "20000");
     assert!(is_disabled(&h, Role::Button, "Fetch"), "Fetch is off over the cap");
     // No place on Earth: the same box, a refusal in it.
     let mut h = app(BOX);
     h.state_mut().session.geo = Some(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     assert!(is_disabled(&h, Role::Button, "Fetch"), "the area needs the origin");
     assert!(h.query_by_label_contains("no place on Earth yet").is_some());
@@ -263,7 +263,7 @@ fn without_a_fetcher_the_box_says_so_and_fetches_nothing() {
         .execute("location", &json!({"name": name, "crs": "EPSG:32723", "latitude": HOME.1, "longitude": HOME.0}))
         .unwrap();
     h.run();
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     assert!(h.query_by_label_contains("no network access").is_some());
     assert!(is_disabled(&h, Role::Button, "Fetch"));
@@ -273,7 +273,7 @@ fn without_a_fetcher_the_box_says_so_and_fetches_nothing() {
 fn cancel_drops_what_the_fetch_brings() {
     let fake = Arc::new(Fake { delay: Duration::from_millis(300), ..Fake::new() });
     let mut h = located(fake.clone());
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
     assert!(h.state().fetching());
@@ -292,7 +292,7 @@ fn cancel_drops_what_the_fetch_brings() {
 fn agents_wait_while_a_fetch_runs() {
     let fake = Arc::new(Fake { delay: Duration::from_millis(200), ..Fake::new() });
     let mut h = located(fake);
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
     assert!(h.state().fetching(), "a fetch holds the window's keys and the agents' requests, as a Revit file does");
@@ -303,7 +303,7 @@ fn agents_wait_while_a_fetch_runs() {
 #[test]
 fn the_import_box_shows_the_overpass_query_that_will_be_asked() {
     let mut h = located(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     assert!(h.query_by_label_contains("[out:json]").is_some(), "the query is there before anything is fetched");
     // A building is its parts: the parts and the columns that hold a roof up are always in it.
@@ -319,7 +319,7 @@ fn the_import_box_shows_the_overpass_query_that_will_be_asked() {
 #[test]
 fn what_was_fetched_with_is_said_when_it_is_done() {
     let mut h = located(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     let shown = query_shown(&h);
     fetch(&mut h);
@@ -383,7 +383,7 @@ fn dragging_moves_the_map_and_the_wheel_zooms_about_the_pointer() {
 fn a_box_drawn_on_the_map_is_the_one_fetched_though_the_area_box_was_on_a_distance() {
     let fake = Arc::new(Fake::new());
     let mut h = located(fake.clone());
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     // The area box opens on "A distance round the project's origin": the box drawn takes its place.
     press(&mut h, "Pick on Map…");
@@ -406,7 +406,7 @@ fn a_box_drawn_on_the_map_is_the_one_fetched_though_the_area_box_was_on_a_distan
 fn a_box_is_drawn_by_a_drag_and_used_by_the_area_box_which_fetches_it() {
     let fake = Arc::new(Fake::new());
     let mut h = located(fake.clone());
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     pick(&mut h, Role::RadioButton, "A box of degrees");
     press(&mut h, "Pick on Map…");
@@ -432,7 +432,7 @@ fn a_box_is_drawn_by_a_drag_and_used_by_the_area_box_which_fetches_it() {
 #[test]
 fn a_box_over_what_one_fetch_may_cover_is_red_and_cannot_be_used() {
     let mut h = located(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     pick(&mut h, Role::RadioButton, "A box of degrees");
     press(&mut h, "Pick on Map…");
@@ -456,7 +456,7 @@ fn masses_of(h: &Harness<BimApp>) -> Vec<Id> {
 /// A window with the fake's two buildings imported (house of 12 m, and a building of 3 levels), closed, and both selected.
 fn imported_and_selected() -> Harness<'static, BimApp> {
     let mut h = located(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
     until_fetched(&mut h);
@@ -523,7 +523,7 @@ fn build_shell_needs_buildings_selected_and_a_storey_height_that_is_a_length() {
 #[test]
 fn an_import_says_how_many_entrances_it_placed_and_build_shell_cuts_them_as_doors() {
     let mut h = located(Arc::new(Fake::new()));
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
     until_fetched(&mut h);
@@ -551,7 +551,7 @@ fn a_box_with_no_place_proposes_crs_for_the_region_and_sets_location_on_fetch() 
     let mut h = app(BOX);
     h.state_mut().session.geo = Some(fake.clone());
     h.run();
-    press(&mut h, "Massing");
+    press(&mut h, "Massing & Site");
     press(&mut h, "Import from OpenStreetMap");
     press(&mut h, "A box of degrees");
     type_into(&mut h, "South (°)", "50.87");
