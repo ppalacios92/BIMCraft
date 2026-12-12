@@ -121,6 +121,15 @@ fn of_tree(e: &Element, tree: Tree) -> bool {
 /// by kind, or `id` isn't one of its rows. A row with no value of a parameter is in [`NO_VALUE`] at that level.
 pub fn path(m: &Model, tree: Tree, id: Id) -> Option<Vec<String>> {
     let grouping = m.browser.of(tree)?;
+    // A level stands in the views tree for its plans that are not views of their own yet (its ceiling plan, say): they go
+    // where its floor plan goes, once that is a view.
+    let id = match m.elements.get(id) {
+        Some(Element::Level(_)) if tree == Tree::Views => m.primary_plan(id, false).unwrap_or(id),
+        _ => id,
+    };
+    if matches!(m.elements.get(id), Some(Element::Level(_))) && tree == Tree::Views {
+        return Some(vec![NO_VALUE.to_string(); grouping.group_by.len()]);
+    }
     let e = m.elements.get(id).filter(|e| of_tree(e, tree))?;
     let params = e.params();
     Some(grouping.group_by.iter().map(|name| params.and_then(|p| p.get(name)).map_or_else(|| NO_VALUE.to_string(), shown)).collect())
