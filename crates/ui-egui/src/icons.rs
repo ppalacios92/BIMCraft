@@ -262,6 +262,11 @@ icon_names! {
     ModelText,
     Connector,
     ShowWorkPlane,
+    Duct,
+    Truss,
+    Bolt,
+    Weld,
+    Load,
     FamilyTypes,
     LoadIntoProject,
     LoadIntoProjectClose,
@@ -1773,6 +1778,54 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.circle((8.5, 12.0), 1.8);
             g.line(&[(16.0, 12.0), (21.5, 12.0)]);
             g.line(&[(19.0, 9.5), (21.5, 12.0), (19.0, 14.5)]);
+        }
+        Icon::Duct => {
+            // A rectangular duct seen from a corner, with the way the air goes on its face.
+            g.closed(&[(3.0, 9.0), (9.0, 4.0), (21.0, 4.0), (15.0, 9.0)]);
+            g.closed(&[(15.0, 9.0), (21.0, 4.0), (21.0, 13.0), (15.0, 18.0)]);
+            g.closed(&[(3.0, 9.0), (15.0, 9.0), (15.0, 18.0), (3.0, 18.0)]);
+            if !compact {
+                g.line(&[(6.0, 13.5), (12.0, 13.5)]);
+                g.line(&[(10.5, 12.0), (12.0, 13.5), (10.5, 15.0)]);
+            }
+        }
+        Icon::Truss => {
+            // A pitched truss: its two chords and the web between them.
+            g.closed(&[(2.0, 18.0), (12.0, 6.0), (22.0, 18.0)]);
+            g.line(&[(12.0, 18.0), (12.0, 6.0)]);
+            g.line(&[(7.0, 12.0), (12.0, 18.0)]);
+            g.line(&[(17.0, 12.0), (12.0, 18.0)]);
+            if !compact {
+                g.line(&[(7.0, 18.0), (7.0, 12.0)]);
+                g.line(&[(17.0, 18.0), (17.0, 12.0)]);
+            }
+        }
+        Icon::Bolt => {
+            // A bolt from the side: its head, and its threaded shank.
+            g.closed(&[(6.0, 4.0), (18.0, 4.0), (18.0, 8.0), (6.0, 8.0)]);
+            g.closed(&[(9.5, 8.0), (14.5, 8.0), (14.5, 21.0), (9.5, 21.0)]);
+            g.line(&[(9.5, 15.0), (14.5, 13.5)]);
+            if !compact {
+                g.line(&[(9.5, 18.0), (14.5, 16.5)]);
+            }
+        }
+        Icon::Weld => {
+            // A plate standing on another, a fillet weld each side of it.
+            g.closed(&[(2.0, 16.0), (22.0, 16.0), (22.0, 20.0), (2.0, 20.0)]);
+            g.closed(&[(10.0, 4.0), (14.0, 4.0), (14.0, 16.0), (10.0, 16.0)]);
+            g.closed(&[(14.0, 16.0), (14.0, 12.0), (18.0, 16.0)]);
+            g.closed(&[(10.0, 16.0), (10.0, 12.0), (6.0, 16.0)]);
+        }
+        Icon::Load => {
+            // A load spread along a member: arrows down onto it.
+            for x in [6.0, 12.0, 18.0] {
+                g.line(&[(x, 4.0), (x, 15.0)]);
+                g.line(&[(x - 2.5, 12.0), (x, 15.0), (x + 2.5, 12.0)]);
+            }
+            if !compact {
+                g.line(&[(6.0, 4.0), (18.0, 4.0)]);
+            }
+            g.line(&[(3.0, 20.0), (21.0, 20.0)]);
         }
         Icon::ShowWorkPlane => {
             // The work plane as Work Plane's icon has it, without its arrow: drawn, with the grid on it.
