@@ -84,6 +84,7 @@ mod materials;
 mod mep;
 mod mesh;
 mod minimap;
+mod missing;
 mod motion;
 mod notes;
 mod objectstyles;
@@ -414,21 +415,25 @@ enum Once {
     Off,
 }
 
-/// The ribbon's tabs. `Context` is the contextual Modify tab of the tool or the selection.
+/// The ribbon's tabs, in the reference workflow's order. `Context` is the contextual Modify tab of the tool or the selection.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Tab {
     Architecture,
     Structure,
-    Plumbing,
-    Electrical,
+    Steel,
+    Precast,
+    /// The building's systems: ducts, pipes and the electrical runs and fixtures.
+    Systems,
     Lightning,
     Data,
     Insert,
     Annotate,
+    Analyze,
     Massing,
     Collaborate,
     View,
     Manage,
+    AddIns,
     /// The user's Python scripts: the Player, and the buttons made of them.
     PyAddins,
     Modify,
@@ -442,15 +447,18 @@ fn tab_key(tab: Tab) -> u64 {
     match tab {
         Tab::Architecture => 0,
         Tab::Structure => 1,
-        Tab::Plumbing => 2,
-        Tab::Electrical => 3,
+        Tab::Steel => 15,
+        Tab::Precast => 16,
+        Tab::Systems => 2,
         Tab::Lightning => 4,
         Tab::Data => 5,
         Tab::Insert => 6,
         Tab::Annotate => 7,
+        Tab::Analyze => 17,
         Tab::Massing => 8,
         Tab::View => 9,
         Tab::Manage => 10,
+        Tab::AddIns => 18,
         Tab::Modify => 11,
         Tab::Context => 12,
         Tab::Collaborate => 13,
@@ -1951,20 +1959,25 @@ const FAMILY_BAR: f32 = 42.0;
 /// family view keeps that row, and the gap above it, clear of its drawing.
 const OPTIONS_CARD: f32 = 32.0;
 
-/// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 14] = [
+/// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them): the
+/// reference workflow's, with BIMCraft's own Lightning Protection and Data beside Systems, and PyAddins (and the plugins' tabs)
+/// where the reference's add-in tabs stand, before Modify.
+const TABS: [(Tab, &str, Icon); 17] = [
     (Tab::Architecture, msg!("Architecture"), Icon::Wall),
     (Tab::Structure, msg!("Structure"), Icon::Beam),
-    (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
-    (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
+    (Tab::Steel, msg!("Steel"), Icon::Bolt),
+    (Tab::Precast, msg!("Precast"), Icon::Floor),
+    (Tab::Systems, msg!("Systems"), Icon::Duct),
     (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
     (Tab::Data, msg!("Data"), Icon::DataOutlet),
     (Tab::Insert, msg!("Insert"), Icon::ImportCad),
     (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
-    (Tab::Massing, msg!("Massing"), Icon::Mass),
+    (Tab::Analyze, msg!("Analyze"), Icon::Load),
+    (Tab::Massing, msg!("Massing & Site"), Icon::Mass),
     (Tab::Collaborate, msg!("Collaborate"), Icon::Cowork),
     (Tab::View, msg!("View"), Icon::View3D),
     (Tab::Manage, msg!("Manage"), Icon::Settings),
+    (Tab::AddIns, msg!("Add-Ins"), Icon::Code),
     (Tab::PyAddins, "PyAddins", Icon::Script),
     (Tab::Modify, "Modify", Icon::Modify),
 ];
@@ -1972,21 +1985,83 @@ const TABS: [(Tab, &str, Icon); 14] = [
 /// The panels each built-in tab draws, for the preset editor: a panel's key is `tab:<tab>/<panel>` (`ТЗ-019`). `ribbon::panel`
 /// keeps what it draws, and these make the list complete before a tab is opened. A panel a tool, a script or a plugin adds still
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
-const PANELS: [(Tab, &[&str]); 14] = [
-    (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
-    (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
-    (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
-    (Tab::Electrical, &["Select", "Electrical", "Symbols", "Conduit & Wire"]),
+const PANELS: [(Tab, &[&str]); 17] = [
+    (Tab::Architecture, &["Select", "Build", "Circulation", "Model", "Room & Area", "Opening", "Datum", "Work Plane"]),
+    (
+        Tab::Structure,
+        &[
+            "Select",
+            "Structure",
+            "Connection",
+            "Foundation",
+            "Reinforcement",
+            "Quantities",
+            "Framing",
+            "Model",
+            "Opening",
+            "Datum",
+            "Work Plane",
+        ],
+    ),
+    (Tab::Steel, &["Select", "Connection", "Fabrication Elements", "Modifiers", "Parametric Cuts", "Work Plane"]),
+    (Tab::Precast, &["Segmentation", "Connections", "Reinforcement", "Fabrication", "Configuration", "Precast Updates"]),
+    (
+        Tab::Systems,
+        &[
+            "Select",
+            "HVAC",
+            "Fabrication",
+            "MEP Detailing",
+            "P&ID Collaboration",
+            "Mechanical",
+            "Plumbing & Piping",
+            "Electrical",
+            "Symbols",
+            "Model",
+            "Work Plane",
+        ],
+    ),
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
-    (Tab::Insert, &["Link", "Import"]),
-    (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag", "Symbols"]),
-    (Tab::Massing, &["Conceptual Mass", "Model by Face"]),
-    (Tab::Collaborate, &["Work Together"]),
-    (Tab::View, &["Graphics", "Create", "Sheet Composition", "Windows"]),
-    (Tab::Manage, &["Settings", "Inquiry", "Phasing", "Design Options", "Macros"]),
+    (Tab::Insert, &["Link", "Import", "Load from Library"]),
+    (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag", "Color Fill", "Symbols"]),
+    (
+        Tab::Analyze,
+        &[
+            "Structural Analytical Model",
+            "Spaces & Zones",
+            "Reports & Schedules",
+            "Check Systems",
+            "Color Fill",
+            "Energy Optimization",
+            "Carbon Insights",
+            "Electrical Analysis",
+            "Route Analysis",
+            "Work Plane",
+            "Structural Analysis",
+        ],
+    ),
+    (Tab::Massing, &["Conceptual Mass", "Model by Face", "Model Site", "Analysis", "Context"]),
+    (Tab::Collaborate, &["Communicate", "Manage Collaboration", "Synchronize", "Manage Models", "Coordinate", "Share"]),
+    (Tab::View, &["Graphics", "Presentation", "Create", "Sheet Composition", "Windows"]),
+    (
+        Tab::Manage,
+        &[
+            "Settings",
+            "Project Location",
+            "Design Options",
+            "Generative Design",
+            "Manage Project",
+            "Phasing",
+            "Selection",
+            "Inquiry",
+            "Macros",
+            "Visual Programming",
+        ],
+    ),
+    (Tab::AddIns, &["Plugins", "Assistant", "Transmit"]),
     (Tab::PyAddins, &["Scripts", "Run"]),
-    (Tab::Modify, &["Select", "Properties", "Clipboard"]),
+    (Tab::Modify, &["Select", "Properties", "Clipboard", "Geometry", "Controls", "Modify", "Measure", "Create"]),
 ];
 
 /// Adds one panel to its tab's group, keeping the order tabs and the panels in them are met, and every key once: what
@@ -5478,16 +5553,12 @@ impl BimApp {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            for (tab, label, _) in TABS {
-                                let r = tab_button(ui, label, self.tab == tab, false);
-                                if changed && self.tab == tab {
-                                    r.scroll_to_me(None);
-                                }
-                                self.ribbon_tab(&r, tab);
-                            }
-                            // The plugins' tabs come after BIMCraft's, each as its manifest declared it.
-                            for (i, label) in plugin_tabs.iter().enumerate() {
-                                let tab = Tab::Plugin(i);
+                            // The plugins' tabs come after BIMCraft's own, each as its manifest declared it, and before Modify, as
+                            // the reference's add-in tabs do.
+                            let plugins = plugin_tabs.iter().enumerate().map(|(i, label)| (Tab::Plugin(i), label.as_str()));
+                            let (built_in, modify): (Vec<_>, Vec<_>) =
+                                TABS.iter().map(|(tab, label, _)| (*tab, *label)).partition(|(tab, _)| *tab != Tab::Modify);
+                            for (tab, label) in built_in.into_iter().chain(plugins).chain(modify) {
                                 let r = tab_button(ui, label, self.tab == tab, false);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
@@ -5574,16 +5645,19 @@ impl BimApp {
         match tab {
             Tab::Architecture => self.architecture_tab(ui),
             Tab::Structure => self.structure_tab(ui),
-            Tab::Plumbing => self.plumbing_tab(ui),
-            Tab::Electrical => self.electrical_tab(ui),
+            Tab::Steel => self.steel_tab(ui),
+            Tab::Precast => self.precast_tab(ui),
+            Tab::Systems => self.systems_tab(ui),
             Tab::Lightning => self.lightning_tab(ui),
             Tab::Data => self.data_tab(ui),
             Tab::Insert => self.insert_tab(ui),
             Tab::Annotate => self.annotate_tab(ui),
+            Tab::Analyze => self.analyze_tab(ui),
             Tab::Massing => self.massing_tab(ui),
             Tab::View => self.view_tab(ui),
             Tab::Collaborate => self.collaborate_tab(ui),
             Tab::Manage => self.manage_tab(ui),
+            Tab::AddIns => self.add_ins_tab(ui),
             Tab::PyAddins => self.pyaddins_tab(ui),
             Tab::Modify | Tab::Context => self.modify_tab(ui),
             Tab::Plugin(i) => self.plugin_tab(ui, i),
@@ -5869,19 +5943,19 @@ impl BimApp {
         let tip = msg!("Mass (MS): click the corners of the footprint; Enter, or the first corner again, finishes; Esc cancels");
         let shown = !self.graphics_now().resolved(&self.session.model).categories.get("mass").is_some_and(|o| o.hidden);
         panel(ui, msg!("Conceptual Mass"), |ui| {
+            let show = msg!("Show Mass (MH): hides the masses in this view, or shows them again");
+            if big_button(ui, Icon::Visibility, "Show Mass", shown, show).clicked() {
+                self.show_mass();
+            }
             if big_button(ui, Icon::Mass, "Mass", structure::same_tool(&self.tool, &Tool::Mass(Vec::new())), tip).clicked() {
                 self.set_tool(Tool::Mass(Vec::new()));
-            }
-            let tip = msg!("Show Mass (MH): hides the masses in this view, or shows them again");
-            if big_button(ui, Icon::Visibility, "Show Mass", shown, tip).clicked() {
-                self.show_mass();
             }
         });
         let selected = !self.selected_masses().is_empty();
         panel(ui, msg!("Model by Face"), |ui| {
             ui.add_enabled_ui(selected, |ui| {
                 for (icon, label, tip, command) in [
-                    (Icon::Floor, "Mass Floors", msg!("Mass Floors (MF): a floor at each level the selected masses cross"), "mass_floors"),
+                    (Icon::Roof, "Roof by Face", msg!("Roof by Face (RB): a roof on the selected masses' top faces"), "roof_by_face"),
                     (
                         Icon::Wall,
                         "Wall by Face",
@@ -5889,7 +5963,7 @@ impl BimApp {
                         "wall_by_face",
                     ),
                     (Icon::Floor, "Floor by Face", msg!("Floor by Face (FB): a floor on the selected masses' top faces"), "floor_by_face"),
-                    (Icon::Roof, "Roof by Face", msg!("Roof by Face (RB): a roof on the selected masses' top faces"), "roof_by_face"),
+                    (Icon::Floor, "Mass Floors", msg!("Mass Floors (MF): a floor at each level the selected masses cross"), "mass_floors"),
                     (
                         Icon::Align,
                         "Update to Face",
@@ -5903,7 +5977,7 @@ impl BimApp {
                 }
             });
         });
-        panel(ui, msg!("Modify Site"), |ui| {
+        panel(ui, msg!("Model Site"), |ui| {
             let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(crate::sketch::Of::PropertyLine(_)));
             let tip = msg!("Property Line: sketch the site's boundary; plans draw it dash-dot with its name and area");
             if big_button(ui, Icon::Line, "Property Line", on, tip).clicked() {
@@ -5913,6 +5987,7 @@ impl BimApp {
                 }
             }
         });
+        missing::panel(ui, msg!("Analysis"));
         self.site_panels(ui);
     }
 
@@ -5942,6 +6017,8 @@ impl BimApp {
         }
     }
 
+    /// Architecture, as the reference has it: Build, Circulation, Model, Room & Area, Opening, Datum and Work Plane, each panel's
+    /// tools in its order (those BIMCraft lacks yet greyed after them, `missing.rs`).
     fn architecture_tab(&mut self, ui: &mut Ui) {
         self.select_panel(ui);
         self.tools(
@@ -5957,8 +6034,8 @@ impl BimApp {
                 ),
                 (Icon::Door, "Door", msg!("Door (DR): click a wall"), Tool::Door),
                 (Icon::Window, "Window", msg!("Window (WN): click a wall"), Tool::Window),
-                (Icon::Column, "Column", msg!("Column (CL): click where it stands"), Tool::Column),
                 (Icon::Component, "Component", msg!("Component (CM): a family's type, where you click; Space turns it"), Tool::Component),
+                (Icon::Column, "Column", msg!("Column (CL): click where it stands"), Tool::Column),
                 (Icon::Roof, "Roof", msg!("Roof by Footprint: click inside the walls to roof them, on the level above"), Tool::Roof),
                 (
                     Icon::ExtrusionRoof,
@@ -5968,8 +6045,8 @@ impl BimApp {
                     ),
                     Tool::ExtrusionRoof(Vec::new()),
                 ),
-                (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
+                (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
             ],
         );
         self.tools(
@@ -5977,10 +6054,10 @@ impl BimApp {
             msg!("Circulation"),
             &[
                 (
-                    Icon::Stair,
-                    "Stair",
-                    msg!("Stair: click where the stair starts, then where each flight or landing ends"),
-                    Tool::Stair(Vec::new()),
+                    Icon::Railing,
+                    "Railing",
+                    msg!("Railing: click a stair or a ramp for one down each side, or click a path and press Enter"),
+                    Tool::Railing(Vec::new()),
                 ),
                 (
                     Icon::Ramp,
@@ -5989,13 +6066,14 @@ impl BimApp {
                     Tool::Ramp(Vec::new()),
                 ),
                 (
-                    Icon::Railing,
-                    "Railing",
-                    msg!("Railing: click a stair or a ramp for one down each side, or click a path and press Enter"),
-                    Tool::Railing(Vec::new()),
+                    Icon::Stair,
+                    "Stair",
+                    msg!("Stair: click where the stair starts, then where each flight or landing ends"),
+                    Tool::Stair(Vec::new()),
                 ),
             ],
         );
+        self.model_panel(ui, false);
         self.tools(
             ui,
             msg!("Room & Area"),
@@ -6009,6 +6087,30 @@ impl BimApp {
                 ),
             ],
         );
+        self.opening_panel(ui);
+        self.datum_panel(ui);
+        self.work_plane_panel(ui);
+    }
+
+    /// The Model panel the reference's Architecture, Structure and Systems tabs share: a component (on Structure and Systems,
+    /// where Build doesn't have it) and a model group.
+    pub(crate) fn model_panel(&mut self, ui: &mut Ui, component: bool) {
+        panel(ui, msg!("Model"), |ui| {
+            if component {
+                let tip = msg!("Component (CM): a family's type, where you click; Space turns it");
+                if big_button(ui, Icon::Component, "Component", structure::same_tool(&self.tool, &Tool::Component), tip).clicked() {
+                    self.set_tool(Tool::Component);
+                }
+            }
+            let tip = msg!("Model Group: click where the group on the Options Bar goes");
+            if big_button(ui, Icon::ModelGroup, msg!("Model Group"), self.tool == Tool::ModelGroup, tip).clicked() {
+                self.set_tool(Tool::ModelGroup);
+            }
+        });
+    }
+
+    /// The Opening panel: a shaft through the floors, and a dormer in a roof.
+    pub(crate) fn opening_panel(&mut self, ui: &mut Ui) {
         self.tools(
             ui,
             msg!("Opening"),
@@ -6027,18 +6129,23 @@ impl BimApp {
                 ),
             ],
         );
-        // Datum, and the Work Plane's Set and Ref Plane beside its levels and grids, as Revit's Work Plane panel has them.
-        let datum: Tools = &[
-            (Icon::Level, "Level", msg!("Level (LL): a new level at an elevation"), Tool::Level),
-            (Icon::Grid, "Grid", msg!("Grid (GR): click its two ends"), Tool::Grid(None)),
-        ];
-        panel(ui, msg!("Datum"), |ui| {
-            for (icon, label, tip, tool) in datum {
-                let active = structure::same_tool(&self.tool, tool);
-                if big_button(ui, *icon, label, active, tip).clicked() {
-                    self.set_tool(tool.clone());
-                }
-            }
+    }
+
+    /// The Datum panel: levels and grids.
+    pub(crate) fn datum_panel(&mut self, ui: &mut Ui) {
+        self.tools(
+            ui,
+            msg!("Datum"),
+            &[
+                (Icon::Level, "Level", msg!("Level (LL): a new level at an elevation"), Tool::Level),
+                (Icon::Grid, "Grid", msg!("Grid (GR): click its two ends"), Tool::Grid(None)),
+            ],
+        );
+    }
+
+    /// The Work Plane panel: Set, and a reference plane to work on.
+    pub(crate) fn work_plane_panel(&mut self, ui: &mut Ui) {
+        panel(ui, msg!("Work Plane"), |ui| {
             self.work_plane_set(ui);
             let plane = Tool::ReferencePlane(None);
             let tip = msg!("Reference Plane (RP): click its two ends; work plane-based components are placed on it and move with it");
@@ -6046,6 +6153,77 @@ impl BimApp {
                 self.set_tool(plane);
             }
         });
+    }
+
+    /// Steel: the reference's steel detailing, none of it in BIMCraft yet but its Work Plane.
+    fn steel_tab(&mut self, ui: &mut Ui) {
+        self.select_panel(ui);
+        for title in [msg!("Connection"), msg!("Fabrication Elements"), msg!("Modifiers"), msg!("Parametric Cuts")] {
+            missing::panel(ui, title);
+        }
+        self.work_plane_panel(ui);
+    }
+
+    /// Precast: the reference's precast workflow, none of it in BIMCraft yet.
+    fn precast_tab(&mut self, ui: &mut Ui) {
+        for title in [
+            msg!("Segmentation"),
+            msg!("Connections"),
+            msg!("Reinforcement"),
+            msg!("Fabrication"),
+            msg!("Configuration"),
+            msg!("Precast Updates"),
+        ] {
+            missing::panel(ui, title);
+        }
+    }
+
+    /// Analyze: the reference's analysis tools; BIMCraft has its schedules, the panel schedule and Location here yet.
+    fn analyze_tab(&mut self, ui: &mut Ui) {
+        missing::panel(ui, msg!("Structural Analytical Model"));
+        missing::panel(ui, msg!("Spaces & Zones"));
+        panel(ui, msg!("Reports & Schedules"), |ui| {
+            let tip = msg!("Panel Schedules: the load schedule of the selected distribution board, a view that goes on a sheet");
+            if big_button(ui, Icon::Schedule, msg!("Panel Schedules"), false, tip).clicked() {
+                self.make_panel_schedule();
+            }
+            let tip = msg!("Schedule/Quantities: a new schedule of a category's elements");
+            if big_button(ui, Icon::Schedule, msg!("Schedule/Quantities"), self.new_schedule.is_some(), tip).clicked() {
+                self.new_schedule = Some(properties::NewSchedule::default());
+            }
+        });
+        missing::panel(ui, msg!("Check Systems"));
+        missing::panel(ui, msg!("Color Fill"));
+        panel(ui, msg!("Energy Optimization"), |ui| {
+            let tip = msg!("Location (LO): where the project stands in the world, which the sun and the climate follow");
+            if big_button(ui, Icon::Coordinates, "Location", self.coordinates_dialog.is_some(), tip).clicked() {
+                self.open_location();
+            }
+        });
+        for title in [msg!("Carbon Insights"), msg!("Electrical Analysis"), msg!("Route Analysis")] {
+            missing::panel(ui, title);
+        }
+        self.work_plane_panel(ui);
+        missing::panel(ui, msg!("Structural Analysis"));
+    }
+
+    /// Add-Ins: what extends BIMCraft, its plugins and its assistant, where the reference keeps its add-ins.
+    fn add_ins_tab(&mut self, ui: &mut Ui) {
+        panel(ui, msg!("Plugins"), |ui| {
+            let tip =
+                msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
+            if big_button(ui, Icon::Code, "Plugins", self.plugins_dialog, tip).clicked() {
+                self.plugins_dialog = true;
+            }
+        });
+        panel(ui, msg!("Assistant"), |ui| {
+            let tip = msg!("Assistant (AI): the chat that reads and works on the open project, with the provider you choose");
+            let shown = self.docking.shown(dock::Palette::Assistant);
+            if big_button(ui, Icon::Ai, msg!("Assistant"), shown, tip).clicked() {
+                self.toggle_assistant();
+            }
+        });
+        missing::panel(ui, msg!("Transmit"));
     }
 
     /// Annotate > Dimension, as Revit's: Aligned and Linear big, the others small beside them, in two rows.
@@ -6102,18 +6280,18 @@ impl BimApp {
                 Tool::Spot,
             ),
             (
-                Icon::SpotSlope,
-                msg!("Spot Slope"),
-                msg!("Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"),
-                Tool::SpotSlope,
-            ),
-            (
                 Icon::SpotCoordinate,
                 "Spot Coordinate",
                 msg!(
                     "Spot Coordinate (PC): click a point in a plan, then where its leader ends; it reads north, east and the elevation as its type says"
                 ),
                 Tool::SpotCoordinate(None),
+            ),
+            (
+                Icon::SpotSlope,
+                msg!("Spot Slope"),
+                msg!("Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"),
+                Tool::SpotSlope,
             ),
         ];
         panel(ui, "Dimension", |ui| {
@@ -6173,6 +6351,7 @@ impl BimApp {
                 self.tag_all();
             }
         });
+        missing::panel(ui, msg!("Color Fill"));
         // Revit's Symbol panel is the tab's last, so it gives way before Tag when the ribbon is narrow.
         ui.add_enabled_ui(self.plan_key().is_some(), |ui| {
             self.tools(
@@ -6248,6 +6427,10 @@ impl BimApp {
 
     fn view_tab(&mut self, ui: &mut Ui) {
         panel(ui, "Graphics", |ui| {
+            let tip = msg!("View Templates (VT): a view's settings under a name, for other views to follow");
+            if big_button(ui, Icon::Template, "View Templates", self.templates_dialog.is_some(), tip).clicked() {
+                self.open_templates();
+            }
             let tip = msg!("Visibility/Graphics (VV): what this view hides, and how it draws the rest, by category, filter and element");
             let on = self.graphic_view().is_some();
             if ui
@@ -6260,10 +6443,6 @@ impl BimApp {
             let tip = msg!("Filters (FT): rules that pick out elements for a view to hide or draw another way");
             if big_button(ui, Icon::Filter, "Filters", self.filters_dialog.is_some(), tip).clicked() {
                 self.filters_dialog = Some(graphics::FiltersDialog::default());
-            }
-            let tip = msg!("View Templates (VT): a view's settings under a name, for other views to follow");
-            if big_button(ui, Icon::Template, "View Templates", self.templates_dialog.is_some(), tip).clicked() {
-                self.open_templates();
             }
             if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
                 self.thin = !self.thin;
@@ -6295,23 +6474,19 @@ impl BimApp {
                 self.run("crop", if cropped { json!({"view": id, "region": null}) } else { json!({"view": id}) });
             }
         });
+        missing::panel(ui, msg!("Presentation"));
         panel(ui, "Create", |ui| {
             if big_button(ui, Icon::View3D, "3D View", self.sheet == Sheet::View3D, "Open the default 3D view").clicked() {
                 self.open_3d(None);
             }
-            let tip = msg!(
-                "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
-            );
-            let r = ui.add_enabled_ui(self.plan_key().is_some(), |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
-            ribbon::choices(ui, &r, false, |ui| {
-                for (label, mode) in
-                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")]
-                {
-                    if ui.button(t(label)).clicked() {
-                        self.duplicate_plan(mode);
-                    }
-                }
-            });
+            let tip = msg!("Camera: click where its eye stands, then what it looks at: a 3D view in perspective from there");
+            if big_button(ui, Icon::Camera, "Camera", matches!(self.tool, Tool::Camera(_)), tip).clicked() {
+                self.set_tool(Tool::Camera(None));
+            }
+            let tip = msg!("Section (CR): click its start, then its end; it looks to the left of the line");
+            if big_button(ui, Icon::Section, "Section", matches!(self.tool, Tool::Section(_)), tip).clicked() {
+                self.set_tool(Tool::Section(None));
+            }
             let tip = msg!(
                 "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
             );
@@ -6328,29 +6503,23 @@ impl BimApp {
             {
                 self.set_tool(Tool::DetailView(None));
             }
-            let tip = msg!("Section (CR): click its start, then its end; it looks to the left of the line");
-            if big_button(ui, Icon::Section, "Section", matches!(self.tool, Tool::Section(_)), tip).clicked() {
-                self.set_tool(Tool::Section(None));
-            }
             let tip = msg!("Elevation: click a wall, a line or a slab's edge to look at, the project's or a link's");
             if big_button(ui, Icon::Elevation, "Elevation", self.tool == Tool::Elevation, tip).clicked() {
                 self.set_tool(Tool::Elevation);
             }
-            let tip = msg!("Camera: click where its eye stands, then what it looks at: a 3D view in perspective from there");
-            if big_button(ui, Icon::Camera, "Camera", matches!(self.tool, Tool::Camera(_)), tip).clicked() {
-                self.set_tool(Tool::Camera(None));
-            }
             let tip = msg!(
-                "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
+                "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
             );
-            let in_plan = self.plan_key().is_some();
-            if ui
-                .add_enabled_ui(in_plan, |ui| big_button(ui, Icon::ScopeBox, "Scope Box", matches!(self.tool, Tool::ScopeBox(_)), tip))
-                .inner
-                .clicked()
-            {
-                self.set_tool(Tool::ScopeBox(None));
-            }
+            let r = ui.add_enabled_ui(self.plan_key().is_some(), |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
+            ribbon::choices(ui, &r, false, |ui| {
+                for (label, mode) in
+                    [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")]
+                {
+                    if ui.button(t(label)).clicked() {
+                        self.duplicate_plan(mode);
+                    }
+                }
+            });
             let r = big_button(ui, Icon::Schedule, "Schedules", false, "Make a schedule, or open one");
             ribbon::choices(ui, &r, false, |ui| {
                 if ui.button(t("Schedule/Quantities…")).clicked() {
@@ -6373,16 +6542,27 @@ impl BimApp {
                     }
                 }
             });
+            let tip = msg!("Legend: click a sheet to list a category's types with a sample beside each");
+            if big_button(ui, Icon::Legend, "Legend", self.tool == Tool::Legend, tip).clicked() {
+                self.set_tool(Tool::Legend);
+            }
+            let tip = msg!(
+                "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
+            );
+            let in_plan = self.plan_key().is_some();
+            if ui
+                .add_enabled_ui(in_plan, |ui| big_button(ui, Icon::ScopeBox, "Scope Box", matches!(self.tool, Tool::ScopeBox(_)), tip))
+                .inner
+                .clicked()
+            {
+                self.set_tool(Tool::ScopeBox(None));
+            }
         });
         panel(ui, msg!("Sheet Composition"), |ui| {
             if big_button(ui, Icon::Sheet, "Sheet", false, "A new sheet, with a title block").clicked()
                 && let Some(id) = self.run("sheet", json!({})).and_then(|made| made["id"].as_u64())
             {
                 self.open_sheet(Sheet::Paper(id));
-            }
-            let tip = msg!("Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in");
-            if big_button(ui, Icon::Sheet, "Title Blocks", self.title_blocks_dialog.is_some(), tip).clicked() {
-                self.open_title_blocks(None);
             }
             let sheet = match self.sheet {
                 Sheet::Paper(id) => Some(id),
@@ -6408,6 +6588,10 @@ impl BimApp {
                     }
                 });
             }
+            let tip = msg!("Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in");
+            if big_button(ui, Icon::Sheet, "Title Blocks", self.title_blocks_dialog.is_some(), tip).clicked() {
+                self.open_title_blocks(None);
+            }
         });
         panel(ui, "Windows", |ui| {
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
@@ -6416,17 +6600,17 @@ impl BimApp {
                 self.floating.retain(|f| f.sheet == active);
                 self.arrange = dock::Arrange::Tabs;
             }
-            let tiled = self.arrange == dock::Arrange::Tile;
-            let tip = msg!("Tile Views: every open view in an equal cell, four of them in the four corners");
-            let tile = ui.add_enabled_ui(self.project_views() >= 2, |ui| big_button(ui, Icon::Tile, "Tile Views", tiled, tip));
-            if tile.inner.clicked() {
-                self.tile_views();
-            }
             let float_or_split = !self.floating.is_empty() || self.arrange != dock::Arrange::Tabs;
             let tip = msg!("Dock All Views: every floating view back onto the tab bar, in one view under the tabs");
             let dock = ui.add_enabled_ui(float_or_split, |ui| big_button(ui, Icon::DockAll, "Dock All Views", false, tip));
             if dock.inner.clicked() {
                 self.dock_all_views();
+            }
+            let tiled = self.arrange == dock::Arrange::Tile;
+            let tip = msg!("Tile Views: every open view in an equal cell, four of them in the four corners");
+            let tile = ui.add_enabled_ui(self.project_views() >= 2, |ui| big_button(ui, Icon::Tile, "Tile Views", tiled, tip));
+            if tile.inner.clicked() {
+                self.tile_views();
             }
             let tip = msg!("Show or hide the palettes, and pick the interface's language");
             let r = big_button(ui, Icon::Interface, "User Interface", false, tip);
@@ -6465,16 +6649,24 @@ impl BimApp {
                 self.link_dialog = true;
             }
             let tip = msg!(
+                "Link CAD: a DWG or DXF drawing shown in the plans of a level, read again from its file on Reload and when the project opens"
+            );
+            if big_button(ui, Icon::LinkCad, "Link CAD", self.cad_box.as_ref().is_some_and(|b| b.linked()), tip).clicked() {
+                self.cad_dialog = Some(true);
+            }
+            let tip = msg!(
                 "Point Cloud: laser scans (PTS, XYZ, PLY, LAS, LAZ or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
             );
             if big_button(ui, Icon::PointCloud, "Point Cloud", self.cloud_box.is_some(), tip).clicked() {
                 self.cloud_dialog = true;
             }
-            let tip = msg!(
-                "Link CAD: a DWG or DXF drawing shown in the plans of a level, read again from its file on Reload and when the project opens"
-            );
-            if big_button(ui, Icon::LinkCad, "Link CAD", self.cad_box.as_ref().is_some_and(|b| b.linked()), tip).clicked() {
-                self.cad_dialog = Some(true);
+            let tip = msg!("Link PDF: a PDF's first page under the model in this plan's level, read again from its file");
+            if big_button(ui, Icon::Sheet, msg!("Link PDF"), false, tip).clicked() {
+                self.image_dialog(ui.ctx(), true, true);
+            }
+            let tip = msg!("Link Image: a PNG or JPEG picture under the model in this plan's level, read again from its file");
+            if big_button(ui, Icon::Image, msg!("Link Image"), false, tip).clicked() {
+                self.image_dialog(ui.ctx(), true, false);
             }
             let tip = msg!(
                 "Manage Links: every linked model, IFC, CAD drawing, point cloud and 3D model, its path and status and how many instances place it; Reload, Reload From and Unload"
@@ -6527,17 +6719,37 @@ impl BimApp {
                 }
             });
         });
+        panel(ui, msg!("Load from Library"), |ui| {
+            let tip = msg!("Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own");
+            if big_button(ui, Icon::LoadFamily, "Load Family", false, tip).clicked() {
+                let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
+                // A family the project has otherwise asks first: Family Already Exists.
+                self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
+            }
+        });
     }
 
-    /// Collaborate: Co-Work, others working on this project live.
+    /// Collaborate, as the reference has it: Co-Work (others working on this project live) where it manages collaboration, and
+    /// the Coordination window's clash check where it coordinates.
     fn collaborate_tab(&mut self, ui: &mut Ui) {
-        panel(ui, msg!("Work Together"), |ui| {
+        missing::panel(ui, msg!("Communicate"));
+        panel(ui, msg!("Manage Collaboration"), |ui| {
             let tip =
                 msg!("Co-Work (CW): host this project for others on BIMCraft, or join someone's session, and see each other's edits live");
             if big_button(ui, Icon::Cowork, "Co-Work", self.cowork_dialog.is_some(), tip).clicked() {
                 self.open_cowork();
             }
         });
+        missing::panel(ui, msg!("Synchronize"));
+        missing::panel(ui, msg!("Manage Models"));
+        panel(ui, msg!("Coordinate"), |ui| {
+            let tip = msg!("Interference Check: check categories for clashes, or open viewpoints from a BCF file");
+            let open = self.coordination.as_ref().is_some_and(|d| d.visible);
+            if big_button(ui, Icon::Check, msg!("Interference Check"), open, tip).clicked() {
+                self.coordination.get_or_insert_with(coordination::Coordination::default).visible = true;
+            }
+        });
+        missing::panel(ui, msg!("Share"));
     }
 
     fn manage_tab(&mut self, ui: &mut Ui) {
@@ -6546,22 +6758,26 @@ impl BimApp {
             if big_button(ui, Icon::Materials, "Materials", self.materials_dialog.is_some(), tip).clicked() {
                 self.materials_dialog = Some(materials::MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref()));
             }
-            let tip = msg!("Favorites: the materials and families you keep for every project; add one to this project with a click");
-            if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {
-                self.open_favorites();
-            }
-            let tip =
-                msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
-            if big_button(ui, Icon::Code, "Plugins", self.plugins_dialog, tip).clicked() {
-                self.plugins_dialog = true;
-            }
-            // The project's information, its parameters and Purge Unused, stacked, as Revit's Settings panel has them.
+            // Object styles, snaps and the project's information, stacked, as the reference's Settings panel has them.
             stacked(ui, |ui| {
+                let tip = msg!("Object Styles: the pen each category draws in, seen and cut, in every view");
+                if stacked_button(ui, Icon::ObjectStyles, "Object Styles", self.object_styles_dialog.is_some(), tip).clicked() {
+                    self.object_styles_dialog = Some(objectstyles::ObjectStylesDialog::new(&self.session.model));
+                }
+                let tip = msg!(
+                    "Snaps: what a picked point sticks to (ends, middles, crossings, centres, perpendiculars), and the angles it steps by; SE, SM, SI, SC, SP and SN take one alone for the next point, SO none"
+                );
+                if stacked_button(ui, Icon::Snaps, "Snaps", self.show_snaps, tip).clicked() {
+                    self.show_snaps = true;
+                }
                 let tip =
                     msg!("Project Information: the project's name, number, client, address, status and issue date, and its parameters");
                 if stacked_button(ui, Icon::ProjectInfo, "Project Information", self.project_info_dialog.is_some(), tip).clicked() {
                     self.open_project_info();
                 }
+            });
+            // Its parameters, Purge Unused and units, stacked.
+            stacked(ui, |ui| {
                 let tip = msg!(
                     "Project Parameters: project and shared parameters in one place, their categories, dictionaries, import and export"
                 );
@@ -6574,7 +6790,22 @@ impl BimApp {
                 if stacked_button(ui, Icon::Delete, "Purge Unused", self.purge_dialog.is_some(), tip).clicked() {
                     self.open_purge();
                 }
+                let tip = msg!(
+                    "Project Units (UN): the units, rounding and places each kind of value is shown in: lengths, areas, volumes, angles, slopes, mass density, time and speed"
+                );
+                if stacked_button(ui, Icon::Units, msg!("Project Units"), self.project_units.is_some(), tip).clicked() {
+                    self.open_project_units();
+                }
             });
+            // The reference's MEP Settings and Additional Settings.
+            let tip = msg!(
+                "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
+            );
+            // The settings are the first sections of the Building Codes' Electrical tab.
+            let open = self.codes_dialog.as_ref().is_some_and(codes::CodesDialog::on_electrical_settings);
+            if big_button(ui, Icon::Wire, "Electrical Settings", open, tip).clicked() {
+                self.codes_dialog = Some(codes::CodesDialog::electrical_settings(&self.session.model));
+            }
             // What annotation draws with: pens, line styles and patterns, fill patterns; one button that lists them.
             let open = self.line_weights_dialog.is_some()
                 || self.line_styles_dialog.is_some()
@@ -6617,6 +6848,16 @@ impl BimApp {
                     self.open_asset_manager();
                 }
             });
+            // BIMCraft's own settings.
+            let tip = msg!("Favorites: the materials and families you keep for every project; add one to this project with a click");
+            if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {
+                self.open_favorites();
+            }
+            let tip =
+                msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
+            if big_button(ui, Icon::Code, "Plugins", self.plugins_dialog, tip).clicked() {
+                self.plugins_dialog = true;
+            }
             let now_std = self.session.model.standard();
             let tip = tf("Technical Standards: configure drawing standards (NBR, ISO, ANSI, EU); now {}", &[t(now_std.short_name())]);
             if big_button(ui, Icon::Settings, "Technical Standards", self.standards_dialog.is_some(), &tip).clicked() {
@@ -6629,33 +6870,6 @@ impl BimApp {
             if big_button(ui, Icon::Stair, "Building Codes", self.codes_dialog.is_some(), &tip).clicked() {
                 self.codes_dialog = Some(codes::CodesDialog::new(&self.session.model));
             }
-            let tip = msg!(
-                "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
-            );
-            // The settings are the first sections of the Building Codes' Electrical tab.
-            let open = self.codes_dialog.as_ref().is_some_and(codes::CodesDialog::on_electrical_settings);
-            if big_button(ui, Icon::Wire, "Electrical Settings", open, tip).clicked() {
-                self.codes_dialog = Some(codes::CodesDialog::electrical_settings(&self.session.model));
-            }
-            // Object styles, snaps and units, stacked.
-            stacked(ui, |ui| {
-                let tip = msg!("Object Styles: the pen each category draws in, seen and cut, in every view");
-                if stacked_button(ui, Icon::ObjectStyles, "Object Styles", self.object_styles_dialog.is_some(), tip).clicked() {
-                    self.object_styles_dialog = Some(objectstyles::ObjectStylesDialog::new(&self.session.model));
-                }
-                let tip = msg!(
-                    "Snaps: what a picked point sticks to (ends, middles, crossings, centres, perpendiculars), and the angles it steps by; SE, SM, SI, SC, SP and SN take one alone for the next point, SO none"
-                );
-                if stacked_button(ui, Icon::Snaps, "Snaps", self.show_snaps, tip).clicked() {
-                    self.show_snaps = true;
-                }
-                let tip = msg!(
-                    "Project Units (UN): the units, rounding and places each kind of value is shown in: lengths, areas, volumes, angles, slopes, mass density, time and speed"
-                );
-                if stacked_button(ui, Icon::Units, msg!("Project Units"), self.project_units.is_some(), tip).clicked() {
-                    self.open_project_units();
-                }
-            });
             let tip = msg!("Keyboard Shortcuts (KS): customize, edit, and load shortcut keys");
             if big_button(ui, Icon::Keyboard, "Shortcuts", self.show_shortcuts, tip).clicked() {
                 self.open_shortcuts();
@@ -6698,7 +6912,38 @@ impl BimApp {
             if big_button(ui, Icon::Coordinates, "Location", self.coordinates_dialog.is_some(), tip).clicked() {
                 self.open_location();
             }
+            let tip = msg!("Specify Coordinates at a Point: click a point, then type the shared coordinates it stands at");
+            if big_button(ui, Icon::Coordinates, msg!("Specify Coordinates at a Point"), self.tool == Tool::SpecifyPoint, tip).clicked() {
+                self.specify_coordinates_pick();
+            }
+            let tip = msg!("Rotate Project North: turn the project's north, the views drawn to it, about a point you click");
+            let on = matches!(self.tool, Tool::RotateNorth { .. });
+            if big_button(ui, Icon::ProjectNorth, msg!("Rotate Project North"), on, tip).clicked() {
+                self.set_tool(Tool::RotateNorth { centre: P2(0.0, 0.0), start: None, place: false });
+            }
         });
+        panel(ui, "Design Options", |ui| {
+            let tip = msg!("Design Options (DO): sets of options for a part of the design, and the one new elements are made in");
+            if big_button(ui, Icon::Options, "Design Options", self.options_dialog.is_some(), tip).clicked() {
+                self.options_dialog = Some(phasing::OptionsDialog::default());
+            }
+        });
+        missing::panel(ui, msg!("Generative Design"));
+        panel(ui, msg!("Manage Project"), |ui| {
+            let tip = msg!(
+                "Manage Links: every linked model, IFC, CAD drawing, point cloud and 3D model, its path and status and how many instances place it; Reload, Reload From and Unload"
+            );
+            if big_button(ui, Icon::Link, "Manage Links", self.manage_links.is_some(), tip).clicked() {
+                self.open_manage_links();
+            }
+        });
+        panel(ui, "Phasing", |ui| {
+            let tip = msg!("Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each");
+            if big_button(ui, Icon::Phasing, "Phasing", self.phasing_dialog.is_some(), tip).clicked() {
+                self.phasing_dialog = Some(phasing::PhasingDialog::default());
+            }
+        });
+        missing::panel(ui, msg!("Selection"));
         panel(ui, msg!("Inquiry"), |ui| {
             let tip = msg!("Select by ID: select elements by their IDs, GUIDs or IFC GlobalIds, as many as you paste, and show them");
             if big_button(ui, Icon::SelectById, "Select by ID", self.select_by_id.is_some(), tip).clicked() {
@@ -6719,18 +6964,6 @@ impl BimApp {
                 self.coordination.get_or_insert_with(coordination::Coordination::default).visible = true;
             }
         });
-        panel(ui, "Phasing", |ui| {
-            let tip = msg!("Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each");
-            if big_button(ui, Icon::Phasing, "Phasing", self.phasing_dialog.is_some(), tip).clicked() {
-                self.phasing_dialog = Some(phasing::PhasingDialog::default());
-            }
-        });
-        panel(ui, "Design Options", |ui| {
-            let tip = msg!("Design Options (DO): sets of options for a part of the design, and the one new elements are made in");
-            if big_button(ui, Icon::Options, "Design Options", self.options_dialog.is_some(), tip).clicked() {
-                self.options_dialog = Some(phasing::OptionsDialog::default());
-            }
-        });
         panel(ui, msg!("Macros"), |ui| {
             let tip =
                 msg!("Run Script: commands, one a line as agents and the command line write them, tried first and run as one undo step");
@@ -6738,6 +6971,7 @@ impl BimApp {
                 self.open_run_script();
             }
         });
+        missing::panel(ui, msg!("Visual Programming"));
     }
 
     /// Whether the selection is images and PDFs placed in plans, and nothing else.
@@ -6788,8 +7022,20 @@ impl BimApp {
             }
         });
         self.clipboard_panel(ui);
-        // Create Group, and with a group or a member selected, Revit's Group panel.
-        self.group_panels(ui);
+        // Geometry, and the reference's Controls, after the Clipboard. Images and PDFs take no paint.
+        if !self.images_selected() {
+            panel(ui, msg!("Geometry"), |ui| {
+                let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
+                if big_button(ui, Icon::Paint, "Paint", self.tool == Tool::Paint, tip).clicked() {
+                    self.set_tool(Tool::Paint);
+                }
+                let tip = msg!("Remove Paint: take the paint off the face you click in the 3D view");
+                if big_button(ui, Icon::Unpaint, "Remove Paint", self.tool == Tool::Unpaint, tip).clicked() {
+                    self.set_tool(Tool::Unpaint);
+                }
+            });
+        }
+        missing::panel(ui, msg!("Controls"));
         // A railing selected: Edit Hosts, and while it's on, Add, Remove and Finish.
         self.railing_panel(ui);
         // A dimension selected: its references are picked again from the Modify tab, as from its right-click menu.
@@ -7268,7 +7514,32 @@ impl BimApp {
                     });
                 }
             });
+            // Pin and Unpin, and Create Similar, stacked beside the rows, as the reference's small buttons.
+            stacked(ui, |ui| {
+                let tip = msg!("Pin (PN): the selection can be neither moved nor deleted until it is unpinned");
+                if ui.add_enabled_ui(some, |ui| stacked_button(ui, Icon::Attach, msg!("Pin"), false, tip)).inner.clicked() {
+                    self.set_pinned(true);
+                }
+                let tip = msg!("Unpin (UP): the selection can be moved and deleted again");
+                if ui.add_enabled_ui(some, |ui| stacked_button(ui, Icon::Detach, msg!("Unpin"), false, tip)).inner.clicked() {
+                    self.set_pinned(false);
+                }
+                let tip = msg!("Create Similar (CS): the tool that makes the selected element, with its type");
+                if ui.add_enabled_ui(some, |ui| stacked_button(ui, Icon::Copy, "Create Similar", false, tip)).inner.clicked() {
+                    self.create_similar();
+                }
+            });
         });
+        panel(ui, msg!("Measure"), |ui| {
+            let tip = msg!(
+                "Measure (ME): click two points; their length and angle read beside the ruler between them. In the 3D view, any two points of the model, whatever the work plane"
+            );
+            if big_button(ui, Icon::Measure, "Measure", matches!(self.tool, Tool::Measure(_)), tip).clicked() {
+                self.set_tool(Tool::Measure(None));
+            }
+        });
+        // Create Group, and with a group or a member selected, the reference's Group panel.
+        self.group_panels(ui);
         if images {
             self.mode_panel(ui);
             return;
@@ -7283,16 +7554,6 @@ impl BimApp {
             let shown = self.docking.shown(dock::Palette::Renovation);
             if big_button(ui, Icon::Phasing, "Renovation Palette", shown, tip).clicked() {
                 self.show_palette(dock::Palette::Renovation, !shown);
-            }
-        });
-        panel(ui, msg!("Geometry"), |ui| {
-            let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
-            if big_button(ui, Icon::Paint, "Paint", self.tool == Tool::Paint, tip).clicked() {
-                self.set_tool(Tool::Paint);
-            }
-            let tip = msg!("Remove Paint: take the paint off the face you click in the 3D view");
-            if big_button(ui, Icon::Unpaint, "Remove Paint", self.tool == Tool::Unpaint, tip).clicked() {
-                self.set_tool(Tool::Unpaint);
             }
         });
         self.mode_panel(ui);
