@@ -3090,6 +3090,11 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "T", "drawing_area": [[50, 50], [10, 10]], "template_border": "x"}),
         json!({"name": "T", "drawing_area": [[0, 0], [f64::MAX, 1e300]]}),
         json!({"name": "T", "drawing_area": [[0, 0]], "template_border": true}),
+        // A schedule's style naming no text type, a fill out of range, and columns hidden, too wide or with no unit to show.
+        json!({"name": "S", "category": "rooms", "style": {"title": "Nope", "headings": 5, "body": null, "fill": [300, -1, "x"]}}),
+        json!({"name": "S", "category": "rooms", "style": {"title": "", "headings": "", "body": "", "fill": "#zzzzzz", "x": 1}}),
+        json!({"name": "S", "category": "rooms", "fields": [{"name": "Name", "width": f64::MAX, "hidden": true, "unit_in_heading": true}]}),
+        json!({"name": "S", "category": "rooms", "fields": [{"name": "Area", "width": -1e300, "hidden": "x", "unit_in_heading": 1}]}),
     ];
     let mut base = Session::new();
     house(&mut base);
