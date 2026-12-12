@@ -2059,6 +2059,9 @@ pub struct Placed {
 #[serde(deny_unknown_fields)]
 pub struct Schedule {
     pub name: String,
+    /// Its values of the project's parameters made for its kind (a `Group` the Project Browser files it under).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
     pub of: String,
     /// The schedule of category `of` every project has (`schedule::VIEWS`), once it has been made the project's own:
     /// renamed, or given fields, filters or a sort. Kept so a renamed built-in schedule stays its category's, and the
@@ -2098,6 +2101,9 @@ impl Schedule {
 pub struct PlanView {
     pub level: Guid,
     pub name: String,
+    /// Its values of the project's parameters made for its kind (a `Group` the Project Browser files it under).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
     /// The level's own plan, made an element when it is renamed: a dependent view of the level that shows its annotation,
     /// with a name of its own. `plan_views` leaves it out, so the browser lists it once.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2137,6 +2143,9 @@ pub struct PlanView {
 #[serde(deny_unknown_fields)]
 pub struct DetailView {
     pub name: String,
+    /// Its values of the project's parameters made for its kind (a `Group` the Project Browser files it under).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
     /// The view this is a fragment of.
     pub parent: Guid,
     /// The fragment, in the parent's coordinates, mm: its south-west and north-east corners in a plan, or its start along
@@ -2185,6 +2194,9 @@ impl DetailView {
 #[serde(deny_unknown_fields)]
 pub struct View3D {
     pub name: String,
+    /// Its values of the project's parameters made for its kind (a `Group` the Project Browser files it under).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
     pub azimuth: f64,
     pub elevation: f64,
     /// What it hides and how it draws the rest.
@@ -2254,6 +2266,7 @@ impl View3D {
     /// The default 3D view, `{3D}`, as it is before anything changes it.
     pub fn default_view() -> View3D {
         View3D {
+            params: Default::default(),
             name: "{3D}".into(),
             azimuth: crate::view3d::AZIMUTH,
             elevation: crate::view3d::ELEVATION,
@@ -3029,6 +3042,9 @@ pub fn heading(angle: f64) -> P2 {
 #[serde(deny_unknown_fields)]
 pub struct Section {
     pub name: String,
+    /// Its values of the project's parameters made for its kind (a `Group` the Project Browser files it under).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
     /// The section or elevation type; none, the project's default.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
@@ -3131,6 +3147,9 @@ fn is_landscape(o: &SheetOrientation) -> bool {
 pub struct Sheet {
     pub number: String,
     pub name: String,
+    /// Its values of the project's parameters made for its kind (a `Group` the Project Browser files it under).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
     pub size: String,
     /// Whether it lies landscape (the default) or portrait on that paper.
     #[serde(default, skip_serializing_if = "is_landscape")]
@@ -3908,6 +3927,13 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::PlanView(PlanView { params, .. })
+            | Element::DetailView(DetailView { params, .. })
+            | Element::View3D(View3D { params, .. })
+            | Element::Section(Section { params, .. })
+            | Element::Elevation(Section { params, .. })
+            | Element::Sheet(Sheet { params, .. })
+            | Element::Schedule(Schedule { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -3935,6 +3961,13 @@ impl Element {
             | Element::Ramp(Ramp { params, .. })
             | Element::Railing(Railing { params, .. })
             | Element::FramingMember(FramingMember { params, .. })
+            | Element::PlanView(PlanView { params, .. })
+            | Element::DetailView(DetailView { params, .. })
+            | Element::View3D(View3D { params, .. })
+            | Element::Section(Section { params, .. })
+            | Element::Elevation(Section { params, .. })
+            | Element::Sheet(Sheet { params, .. })
+            | Element::Schedule(Schedule { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
             _ => None,
         }
@@ -5469,7 +5502,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 32] = [
+pub const PARAMETER_CATEGORIES: [&str; 39] = [
     "wall",
     "floor",
     "ceiling",
@@ -5502,6 +5535,13 @@ pub const PARAMETER_CATEGORIES: [&str; 32] = [
     "cable",
     "project",
     "material",
+    "planview",
+    "view3d",
+    "section",
+    "elevation",
+    "detail",
+    "sheet",
+    "schedule",
 ];
 
 impl ProjectParameter {
@@ -5771,6 +5811,9 @@ pub struct Model {
     /// ([`Model::line_weights`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_weights: Option<crate::pen::LineWeights>,
+    /// How the Project Browser groups the project's views, sheets and schedules ([`crate::browser`]).
+    #[serde(default, skip_serializing_if = "crate::browser::Organization::is_default")]
+    pub browser: crate::browser::Organization,
     /// What technical standard (NBR, ISO, ANSI, EU, JIS, or one of the project's) drawing conventions follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard: Option<crate::standards::StandardRef>,
@@ -6457,6 +6500,7 @@ impl Model {
             phase_overrides: phasing::overrides(),
             option_sets: BTreeMap::new(),
             line_weights: None,
+            browser: Default::default(),
             standard,
             standards: BTreeMap::new(),
             adopt_dimension_types: false,
@@ -12221,6 +12265,7 @@ impl Model {
             f.check_in(&|m| self.materials.contains_key(m), &mut vec![n.clone()], &mut 0).map_err(|e| format!("family `{n}`: {e}"))?;
         }
         self.check_shared_parameters()?;
+        self.browser.check(self)?;
         if self.parameters.len() > MAX_PROJECT_PARAMETERS {
             return Err(format!("the project has {} parameters; it holds up to {MAX_PROJECT_PARAMETERS}", self.parameters.len()));
         }
@@ -14631,6 +14676,7 @@ impl Model {
             phase_overrides,
             option_sets,
             line_weights,
+            browser,
             standard,
             standards,
             adopt_dimension_types,
@@ -14701,6 +14747,7 @@ impl Model {
             && *phase_overrides == o.phase_overrides
             && *option_sets == o.option_sets
             && *line_weights == o.line_weights
+            && *browser == o.browser
             && *standard == o.standard
             && *standards == o.standards
             && *adopt_dimension_types == o.adopt_dimension_types
