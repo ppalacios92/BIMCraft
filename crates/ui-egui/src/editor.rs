@@ -896,7 +896,11 @@ impl FamilyEditor {
                     (&mut s.annotation, Snap::Anchor, msg!("Where a label is placed")),
                     (&mut s.cloud, Snap::Point, msg!("A scan's points, which a family has none of")),
                 ];
+                let bulk = crate::popup::selection_buttons(ui, true);
                 for (on, kind, tip) in kinds {
+                    if let Some(selected) = bulk {
+                        *on = selected;
+                    }
                     ui.checkbox(on, t(kind.name())).on_hover_text(t(tip));
                 }
                 ui.add_space(8.0);

@@ -56,6 +56,9 @@ impl FamilyEditor {
                         continue;
                     }
                     ui.label(RichText::new(title).strong());
+                    if let Some(on) = crate::popup::selection_buttons(ui, !list.is_empty()) {
+                        list.iter_mut().for_each(|(_, selected)| *selected = on);
+                    }
                     for (name, ticked) in list.iter_mut() {
                         ui.horizontal(|ui| {
                             ui.add_space(12.0);

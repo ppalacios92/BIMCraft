@@ -77,6 +77,11 @@ impl FamilyEditor {
                 let off = msg!("A symbol is drawn only in plan: only its detail levels change");
                 ui.add_enabled_ui(!symbol, |ui| {
                     ui.label(t("Display in 3D views and:"));
+                    if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                        v.plan = on;
+                        v.front_back = on;
+                        v.left_right = on;
+                    }
                     for (b, label) in
                         [(&mut v.plan, msg!("Plan/RCP")), (&mut v.front_back, msg!("Front/Back")), (&mut v.left_right, msg!("Left/Right"))]
                     {
@@ -94,6 +99,11 @@ impl FamilyEditor {
                 .on_disabled_hover_text(t(off));
                 ui.add_space(8.0);
                 ui.label(RichText::new(t("Detail Levels")).strong());
+                if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                    v.coarse = on;
+                    v.medium = on;
+                    v.fine = on;
+                }
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     ui.checkbox(&mut v.coarse, t("Coarse"));

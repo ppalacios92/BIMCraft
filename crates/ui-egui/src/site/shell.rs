@@ -57,6 +57,12 @@ impl BimApp {
                 });
                 ui.label(RichText::new(t("Blank: from each building's levels, else 3 m.")).color(pal().muted));
                 ui.add_space(4.0);
+                if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                    b.walls = on;
+                    b.floors = on;
+                    b.roof = on;
+                    b.doors = on;
+                }
                 ui.checkbox(&mut b.walls, t("Outer walls"));
                 ui.checkbox(&mut b.floors, t("Floors at each storey"));
                 ui.checkbox(&mut b.roof, t("Roof (the shape the OpenStreetMap tags give, else flat)"));

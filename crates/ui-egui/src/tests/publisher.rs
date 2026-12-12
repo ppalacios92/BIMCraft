@@ -153,7 +153,7 @@ fn a_print_set_is_made_from_a_row_and_a_deleted_one_leaves_it() {
     h.run();
     press(&mut h, "New Print Set…");
     assert!(h.state().print_sets.is_some(), "Print Sets is open over the Publisher");
-    press(&mut h, "Check All");
+    press(&mut h, "Select All");
     type_into(&mut h, "New name", "Everything");
     press(&mut h, "Create");
     press(&mut h, "OK");

@@ -435,6 +435,9 @@ impl FamilyEditor {
             crate::popup::body(ui, |ui| {
                 ui.label(t("Paste the dimensions into these views:"));
                 ui.add_space(6.0);
+                if let Some(on) = crate::popup::selection_buttons(ui, !d.views.is_empty()) {
+                    d.views.iter_mut().for_each(|(_, selected)| *selected = on);
+                }
                 for (which, on) in &mut d.views {
                     ui.checkbox(on, super::views::view_title(Some(*which)));
                 }

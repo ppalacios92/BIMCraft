@@ -58,12 +58,19 @@ impl BimApp {
                         .color(pal().muted),
                 );
                 ui.add_space(6.0);
+                if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                    d.kinds.fill(on);
+                    changed = true;
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (on, label) in d.kinds.iter_mut().zip(LABELS) {
                         changed |= ui.checkbox(on, t(label)).changed();
                     }
                 });
                 ui.add_space(6.0);
+                if let Some(on) = crate::popup::selection_buttons(ui, !d.listed.is_empty()) {
+                    d.keep = if on { Vec::new() } else { d.listed.clone() };
+                }
                 ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
                     if d.listed.is_empty() {
                         ui.label(RichText::new(t("Nothing is unused.")).color(pal().muted));
@@ -78,16 +85,6 @@ impl BimApp {
                             }
                             ui.ctx().request_repaint();
                         }
-                    }
-                });
-                ui.horizontal(|ui| {
-                    if ui.button(t("Check All")).clicked() {
-                        d.keep.clear();
-                        ui.ctx().request_repaint();
-                    }
-                    if ui.button(t("Check None")).clicked() {
-                        d.keep = d.listed.clone();
-                        ui.ctx().request_repaint();
                     }
                 });
             });

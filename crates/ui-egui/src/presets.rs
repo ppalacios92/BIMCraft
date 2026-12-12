@@ -403,6 +403,11 @@ impl BimApp {
                     }
                 });
                 crate::settings::heading(ui, msg!("Palettes"));
+                if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                    for p in Palette::switchable() {
+                        draft.docking.show(p, on);
+                    }
+                }
                 // The Tools palette is the tools' surface, not a palette: as the ribbon, it is not a box here; a preset keeps the
                 // layout's Tools as it is when it is saved or updated.
                 for p in Palette::switchable() {

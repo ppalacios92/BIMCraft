@@ -1037,6 +1037,9 @@ impl BimApp {
         let needle = d.search.trim().to_lowercase();
         let groups: BTreeSet<String> = d.rows.iter().map(|r| r.group.clone()).filter(|g| !g.is_empty()).collect();
         let mut pick_group: Option<(usize, String)> = None;
+        if let Some(on) = crate::popup::selection_buttons(ui, !d.rows.is_empty()) {
+            d.rows.iter_mut().for_each(|r| r.checked = on);
+        }
         let table = (ui.available_height() - 44.0).max(80.0);
         ScrollArea::both().max_height(table).auto_shrink([false, false]).show(ui, |ui| {
             Grid::new("parameter-table").striped(true).num_columns(11).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -1324,6 +1327,10 @@ impl BimApp {
             }
             // A file that names no categories, as a Revit shared parameter file.
             let mut none = |ui: &mut Ui, again: &mut bool| {
+                if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                    review.categories = if on { PARAMETER_CATEGORIES.iter().map(|c| (*c).to_string()).collect() } else { BTreeSet::new() };
+                    *again = true;
+                }
                 Grid::new("parameter-default-categories").num_columns(6).spacing([12.0, 2.0]).show(ui, |ui| {
                     for (i, c) in PARAMETER_CATEGORIES.iter().enumerate() {
                         let mut on = review.categories.contains(*c);
@@ -1618,6 +1625,9 @@ impl BimApp {
         sides(ui, |ui| {
             ui.allocate_ui_with_layout(vec2(280.0, SIDES), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(280.0);
+                if let Some(on) = crate::popup::selection_buttons(ui, !model.families.is_empty()) {
+                    d.families_checked = if on { model.families.keys().cloned().collect() } else { BTreeSet::new() };
+                }
                 ScrollArea::vertical().id_salt("family-list").max_height(SIDES).auto_shrink([false, false]).show(ui, |ui| {
                     Grid::new("family-table").striped(true).num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
                         let mut every = model.families.keys().all(|n| d.families_checked.contains(n));
@@ -1650,6 +1660,9 @@ impl BimApp {
             let needle = d.family_search.trim().to_lowercase();
             let width = ui.available_width();
             ui.allocate_ui_with_layout(vec2(width, SIDES), Layout::top_down(Align::Min), |ui| {
+                if let Some(on) = crate::popup::selection_buttons(ui, !d.family_rows.is_empty()) {
+                    d.family_rows.iter_mut().for_each(|r| r.checked = on);
+                }
                 ScrollArea::both().id_salt("family-new").max_height(SIDES).auto_shrink([false, false]).show(ui, |ui| {
                     Grid::new("family-new-table").striped(true).num_columns(8).spacing([8.0, 4.0]).show(ui, |ui| {
                         let mut every = !d.family_rows.is_empty() && d.family_rows.iter().all(|r| r.checked);
@@ -1747,6 +1760,10 @@ impl BimApp {
                 });
                 combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Family")));
             });
+            let source = model.families.get(&d.family).map_or(&[][..], |f| f.parameters.as_slice());
+            if let Some(on) = crate::popup::selection_buttons(left, !source.is_empty()) {
+                d.family_checked = if on { source.iter().map(|q| q.name.clone()).collect() } else { BTreeSet::new() };
+            }
             ScrollArea::vertical().id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
                 Grid::new("family-parameter-table").striped(true).num_columns(5).spacing([8.0, 3.0]).show(ui, |ui| {
                     for head in ["", msg!("Name"), msg!("Type of Parameter"), msg!("Instance/Type"), msg!("Formula")] {
@@ -1771,6 +1788,10 @@ impl BimApp {
                 });
             });
             right.label(RichText::new(t("Transfer To")).strong());
+            let targets: BTreeSet<String> = model.families.keys().filter(|n| **n != d.family).cloned().collect();
+            if let Some(on) = crate::popup::selection_buttons(right, !targets.is_empty()) {
+                d.family_to = if on { targets } else { BTreeSet::new() };
+            }
             ScrollArea::vertical().id_salt("family-targets").max_height(250.0).auto_shrink([false, false]).show(right, |ui| {
                 Grid::new("family-target-table").striped(true).num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
                     ui.label("");
@@ -1996,6 +2017,12 @@ impl BimApp {
                 }
                 ui.add_enabled_ui(any, |ui| {
                     ui.menu_button(t("Categories of Checked"), |ui| {
+                        if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                            for r in open.rows.iter_mut().filter(|r| r.checked) {
+                                r.definition.categories =
+                                    if on { PARAMETER_CATEGORIES.iter().map(|c| (*c).to_string()).collect() } else { Vec::new() };
+                            }
+                        }
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                             for cat in PARAMETER_CATEGORIES {
                                 let has = |r: &DictionaryRow| r.definition.categories.iter().any(|c| c == cat);
@@ -2030,6 +2057,9 @@ impl BimApp {
                 take = Some(open.rows.iter().filter(|r| r.checked).map(|r| r.definition.name.clone()).collect());
             }
         });
+        if let Some(on) = crate::popup::selection_buttons(ui, !open.rows.is_empty()) {
+            open.rows.iter_mut().for_each(|r| r.checked = on);
+        }
         let table = (ui.available_height() - 4.0).max(80.0);
         ScrollArea::both().id_salt("dictionary-rows").max_height(table).auto_shrink([false, false]).show(ui, |ui| {
             Grid::new("dictionary-table").striped(true).num_columns(9).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -2106,6 +2136,9 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
     ui.horizontal_top(|ui| {
         let categories_label = tf("Categories of {}", &[&label]);
         let menu = check_menu(ui, "...", |ui| {
+            if let Some(on) = crate::popup::selection_buttons(ui, true) {
+                q.categories = if on { PARAMETER_CATEGORIES.iter().map(|c| (*c).to_string()).collect() } else { Vec::new() };
+            }
             ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for cat in PARAMETER_CATEGORIES {
                     let mut on = q.categories.iter().any(|c| c == cat);
@@ -2148,6 +2181,9 @@ const CATEGORY_TABLE: f32 = 540.0;
 
 /// The Categories tab's left side: the parameters as a table.
 fn category_table(left: &mut Ui, d: &mut ParameterManager) {
+    if let Some(on) = crate::popup::selection_buttons(left, d.rows.iter().any(|r| !r.deleted)) {
+        d.rows.iter_mut().filter(|r| !r.deleted).for_each(|r| r.checked = on);
+    }
     ScrollArea::vertical().id_salt("category-parameters").max_height(SIDES).auto_shrink([false, false]).show(left, |ui| {
         Grid::new("category-parameter-table").striped(true).num_columns(5).spacing([8.0, 4.0]).show(ui, |ui| {
             let mut every = !d.rows.is_empty() && d.rows.iter().filter(|r| !r.deleted).all(|r| r.checked);
@@ -2205,6 +2241,13 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
         }
     }
     let needle = d.category_filter.trim().to_lowercase();
+    if let Some(on) = crate::popup::selection_buttons(right, true) {
+        for &i in &picked {
+            if let Some(r) = d.rows.get_mut(i) {
+                r.categories = if on { PARAMETER_CATEGORIES.iter().map(|c| (*c).to_string()).collect() } else { BTreeSet::new() };
+            }
+        }
+    }
     ScrollArea::vertical().id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
         Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
             let mut column = 0;

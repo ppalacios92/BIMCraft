@@ -938,6 +938,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
             .as_ref()
             .and_then(|n| model.view_templates.get(n))
             .is_some_and(|t| t.kind == Some(bimcraft_core::graphics::ViewKind::ThreeD));
+    let bulk = crate::popup::selection_buttons(ui, enabled && !rows.is_empty());
     let total = NAME_W + cols.cells.len() as f32 * CELL_W + HALFTONE_W + if cols.detail { DETAIL_W } else { 0.0 };
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     let ink = ui.visuals().text_color();
@@ -999,7 +1000,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
             // Visibility, ticked to show it: a subcategory off unless shown (Rooms > Reference) is shown only by saying so.
             let off = matches!(&row.pick, Pick::Category(c) if bimcraft_core::graphics::off_unless_shown(c)
                 || (three_d && bimcraft_core::graphics::OFF_IN_3D.contains(&c.as_str())));
-            let mut visible = !row.over.hidden && (!off || row.over.shown);
+            let mut visible = bulk.unwrap_or(!row.over.hidden && (!off || row.over.shown));
             // A subcategory's box well in from its category's, which stands after the fold arrow.
             let indent = if row.sub { 14.0 + ui.spacing().item_spacing.x + 24.0 } else { 0.0 };
             let at = cell(r.left(), NAME_W).shrink2(vec2(6.0, 0.0));
@@ -1018,7 +1019,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
             } else if !row.sub && rows.iter().any(|r| r.fold.is_some()) {
                 c.add_space(14.0 + c.spacing().item_spacing.x);
             }
-            if c.add_enabled(enabled, Checkbox::new(&mut visible, &row.name)).changed() {
+            if c.add_enabled(enabled, Checkbox::new(&mut visible, &row.name)).changed() || bulk.is_some() {
                 edits.push((row.pick.clone(), Override { hidden: !visible, shown: visible && off, ..row.over.clone() }));
             }
             // The cells: Override… on the row picked, what each overrides on the rest.
@@ -1179,18 +1180,11 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
     }
 }
 
-/// All, None and Invert: every row of `rows` shown, hidden, or the other way about.
+/// Invert the visibility of the rows currently listed.
 fn visibility_buttons(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], enabled: bool) {
-    for label in ["All", "None", msg!("Invert")] {
-        if ui.add_enabled(enabled && !rows.is_empty(), Button::new(t(label)).min_size(vec2(64.0, 0.0))).clicked() {
-            for row in rows {
-                let hidden = match label {
-                    "All" => false,
-                    "None" => true,
-                    _ => !row.over.hidden,
-                };
-                put(d, model, &row.pick, Override { hidden, ..row.over.clone() });
-            }
+    if ui.add_enabled(enabled && !rows.is_empty(), Button::new(t("Invert")).min_size(vec2(64.0, 0.0))).clicked() {
+        for row in rows {
+            put(d, model, &row.pick, Override { hidden: !row.over.hidden, ..row.over.clone() });
         }
     }
 }
@@ -1409,6 +1403,13 @@ fn imported_layers(ui: &mut Ui, d: &mut VgDialog, model: &Model) {
     ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).id_salt("vg-layers").show(ui, |ui| {
         for (name, cad) in &model.cads {
             egui::CollapsingHeader::new(name).id_salt(("vg-cad", name)).default_open(model.cads.len() == 1).show(ui, |ui| {
+                if let Some(on) = crate::popup::selection_buttons(ui, !cad.dxf().layers.is_empty()) {
+                    if on {
+                        d.draft.layers.remove(name);
+                    } else {
+                        d.draft.layers.insert(name.clone(), cad.dxf().layers.iter().map(|l| l.name.clone()).collect());
+                    }
+                }
                 for layer in &cad.dxf().layers {
                     let mut on = !d.draft.layers.get(name).is_some_and(|l| l.contains(&layer.name));
                     if ui.checkbox(&mut on, &layer.name).changed() {

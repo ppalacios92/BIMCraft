@@ -23,9 +23,12 @@ pub(crate) struct SelectionFilter {
 }
 
 /// The list a Filter dialog shows, the project's and a family document's (`editor/selection.rs`) alike: under `heading`
-/// (translated) and Count, each of `rows` (what it is called, how many are of it) with its check box, `on`; Check All and
-/// Check None; and how many are checked in all. `salt` names its grid.
+/// (translated) and Count, each of `rows` (what it is called, how many are of it) with its check box, `on`, bulk actions
+/// above the list, and how many are checked in all. `salt` names its grid.
 pub(crate) fn checklist(ui: &mut Ui, salt: &str, heading: &str, rows: &[(String, usize)], on: &mut [bool]) {
+    if let Some(selected) = crate::popup::selection_buttons(ui, !on.is_empty()) {
+        on.fill(selected);
+    }
     ui.horizontal(|ui| {
         ui.label(RichText::new(heading).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(t("Count")).strong()));
@@ -40,14 +43,6 @@ pub(crate) fn checklist(ui: &mut Ui, salt: &str, heading: &str, rows: &[(String,
         });
     });
     ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        if ui.button(t("Check All")).clicked() {
-            on.fill(true);
-        }
-        if ui.button(t("Check None")).clicked() {
-            on.fill(false);
-        }
-    });
     let kept: usize = rows.iter().zip(on.iter()).filter(|(_, on)| **on).map(|((_, n), _)| n).sum();
     ui.label(tf("Total selected items: {}", &[&kept.to_string()]));
 }

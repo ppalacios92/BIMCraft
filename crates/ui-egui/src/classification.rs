@@ -129,6 +129,8 @@ pub(crate) struct ClassificationManager {
     picked: Option<Picked>,
     pub(crate) rows: Rows,
     pub(crate) tables_on: BTreeSet<String>,
+    /// Distinguish an explicit empty selection from the default that includes all tables.
+    tables_none: bool,
     pub(crate) threshold: f64,
     run: Option<Run>,
     pub(crate) review: Vec<ReviewRow>,
@@ -160,6 +162,7 @@ impl ClassificationManager {
             picked: None,
             rows: Rows::Unclassified,
             tables_on: BTreeSet::new(),
+            tables_none: false,
             threshold: 0.7,
             run: None,
             review: Vec::new(),
@@ -666,12 +669,16 @@ impl BimApp {
                 ui.radio_value(&mut d.rows, Rows::All, t("everything"));
                 ui.radio_value(&mut d.rows, Rows::Selection, t("the selection"));
             });
+            if let Some(on) = crate::popup::selection_buttons(ui, !tables.is_empty()) {
+                d.tables_on = if on { tables.iter().cloned().collect() } else { BTreeSet::new() };
+                d.tables_none = !on;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label(t("by"));
                 for n in &tables {
-                    let mut on = d.tables_on.is_empty() || d.tables_on.contains(n);
+                    let mut on = !d.tables_none && (d.tables_on.is_empty() || d.tables_on.contains(n));
                     if ui.checkbox(&mut on, n).changed() {
-                        if d.tables_on.is_empty() {
+                        if d.tables_on.is_empty() && !d.tables_none {
                             d.tables_on = tables.iter().cloned().collect();
                         }
                         if on {
@@ -679,6 +686,7 @@ impl BimApp {
                         } else {
                             d.tables_on.remove(n);
                         }
+                        d.tables_none = d.tables_on.is_empty();
                     }
                 }
             });
@@ -697,11 +705,11 @@ impl BimApp {
             ui.horizontal(|ui| {
                 // With no key (or no network) the button isn't there: the line above says why, and Assistant settings is the way.
                 let label = if agreed { t("Ask the Agent") } else { t("Agree and Ask the Agent") };
-                if unready.is_none() && ui.add(Button::new(label)).clicked() {
+                if unready.is_none() && ui.add_enabled(!d.tables_none, Button::new(label)).clicked() {
                     self.agent_start(ui.ctx(), d);
                 }
                 if ui
-                    .button(t("Copy Brief"))
+                    .add_enabled(!d.tables_none, Button::new(t("Copy Brief")))
                     .on_hover_text(t("For an agent with no command line (a chat window): copy the instructions and the brief, then paste its answer below"))
                     .clicked()
                 {
@@ -779,15 +787,13 @@ impl BimApp {
             });
         });
         let mut select: Option<Vec<Id>> = None;
+        if let Some(on) = crate::popup::selection_buttons(ui, !d.review.is_empty()) {
+            for r in &mut d.review {
+                r.accept = on && r.proposal.code.is_some();
+            }
+        }
         ScrollArea::both().id_salt("classification-review").auto_shrink([false, false]).max_height(LIST_HEIGHT).show(ui, |ui| {
             Grid::new("classification-review-grid").striped(true).num_columns(8).show(ui, |ui| {
-                // Above the Apply column: every proposal with a code ticked at once.
-                if ui.add(Button::new(t("Select All")).small()).on_hover_text(t("Tick every proposal that has a code")).clicked() {
-                    for r in &mut d.review {
-                        r.accept = r.proposal.code.is_some();
-                    }
-                }
-                ui.end_row();
                 for h in [
                     msg!("Apply"),
                     msg!("Type or element"),
