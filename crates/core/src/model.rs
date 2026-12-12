@@ -5814,6 +5814,9 @@ pub struct Model {
     /// How the Project Browser groups the project's views, sheets and schedules ([`crate::browser`]).
     #[serde(default, skip_serializing_if = "crate::browser::Organization::is_default")]
     pub browser: crate::browser::Organization,
+    /// How a viewport's name and scale are lettered under it on a sheet; the built-in title where none ([`crate::view_title`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_title: Option<crate::view_title::ViewTitle>,
     /// What technical standard (NBR, ISO, ANSI, EU, JIS, or one of the project's) drawing conventions follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard: Option<crate::standards::StandardRef>,
@@ -6501,6 +6504,7 @@ impl Model {
             option_sets: BTreeMap::new(),
             line_weights: None,
             browser: Default::default(),
+            view_title: None,
             standard,
             standards: BTreeMap::new(),
             adopt_dimension_types: false,
@@ -12266,6 +12270,9 @@ impl Model {
         }
         self.check_shared_parameters()?;
         self.browser.check(self)?;
+        if let Some(t) = &self.view_title {
+            t.check(self)?;
+        }
         if self.parameters.len() > MAX_PROJECT_PARAMETERS {
             return Err(format!("the project has {} parameters; it holds up to {MAX_PROJECT_PARAMETERS}", self.parameters.len()));
         }
@@ -14677,6 +14684,7 @@ impl Model {
             option_sets,
             line_weights,
             browser,
+            view_title,
             standard,
             standards,
             adopt_dimension_types,
@@ -14748,6 +14756,7 @@ impl Model {
             && *option_sets == o.option_sets
             && *line_weights == o.line_weights
             && *browser == o.browser
+            && *view_title == o.view_title
             && *standard == o.standard
             && *standards == o.standards
             && *adopt_dimension_types == o.adopt_dimension_types
