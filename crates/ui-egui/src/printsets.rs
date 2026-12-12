@@ -167,6 +167,23 @@ impl BimApp {
                     ui.vertical(|ui| {
                         ui.set_width(440.0);
                         ui.add(egui::TextEdit::singleline(&mut d.find).hint_text(t("Search…")).desired_width(440.0));
+                        let words = crate::browser::words(&d.find);
+                        let shown: Vec<Id> = all
+                            .iter()
+                            .filter(|(_, title, sheet)| {
+                                (if *sheet { d.sheets } else { d.views }) && words.iter().all(|w| crate::browser::spans(title, w).is_some())
+                            })
+                            .map(|(id, ..)| *id)
+                            .collect();
+                        if let Some(on) = crate::popup::selection_buttons(ui, !shown.is_empty()) {
+                            for id in shown {
+                                if on {
+                                    d.checked.insert(id);
+                                } else {
+                                    d.checked.remove(&id);
+                                }
+                            }
+                        }
                         egui::Frame::new().stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(4.0).show(ui, |ui| {
                             egui::ScrollArea::vertical().id_salt("print-set-list").min_scrolled_height(LIST).max_height(LIST).show(
                                 ui,
@@ -196,18 +213,6 @@ impl BimApp {
                             ui.label(t("Show"));
                             ui.checkbox(&mut d.sheets, t("Sheets"));
                             ui.checkbox(&mut d.views, t("Views"));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let shown: Vec<Id> =
-                                    all.iter().filter(|(_, _, s)| if *s { d.sheets } else { d.views }).map(|(id, ..)| *id).collect();
-                                if ui.button(t("Check None")).clicked() {
-                                    shown.iter().for_each(|id| {
-                                        d.checked.remove(id);
-                                    });
-                                }
-                                if ui.button(t("Check All")).clicked() {
-                                    d.checked.extend(shown);
-                                }
-                            });
                         });
                         ui.label(RichText::new(tf("{} checked", &[&d.checked.len().to_string()])).color(pal().muted));
                     });
