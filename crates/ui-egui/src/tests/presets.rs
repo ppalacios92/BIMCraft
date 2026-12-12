@@ -478,16 +478,19 @@ fn panel_groups_list_every_tab_once_in_ribbon_order() {
     let expected = [
         "Architecture",
         "Structure",
-        "Plumbing",
-        "Electrical",
+        "Steel",
+        "Precast",
+        "Systems",
         "Lightning Protection",
         "Data",
         "Insert",
         "Annotate",
-        "Massing",
+        "Analyze",
+        "Massing & Site",
         "Collaborate",
         "View",
         "Manage",
+        "Add-Ins",
         "PyAddins",
         "Modify",
     ];
@@ -581,17 +584,17 @@ fn a_panel_the_scale_leaves_out_is_listed_unticked_and_cannot_be_ticked() {
 
 #[test]
 fn the_menu_opens_on_a_folded_panel_and_in_the_tools_palette() {
-    // Rev, narrow: a tab of two panels folds both to buttons, which still fit the room and stay on screen.
+    // Rev, narrow: a tab of greyed panels alone folds them to buttons, the first still on screen.
     let mut h = app(BOX);
     h.set_size(vec2(220.0, 800.0));
     h.run();
-    h.get_by_label("Plumbing").scroll_to_me();
+    h.get_by_label("Precast").scroll_to_me();
     h.run();
-    press(&mut h, "Plumbing");
-    let folded = h.get_by_label("Plumbing & Piping ▾").rect();
+    press(&mut h, "Precast");
+    let folded = h.get_by_label("Segmentation ▾").rect();
     assert!(folded.height() > 40.0, "the panel folded to its button");
-    right_click(&mut h, Role::Button, "Plumbing & Piping ▾");
-    h.get_by_role_and_label(Role::CheckBox, "Plumbing & Piping");
+    right_click(&mut h, Role::Button, "Segmentation ▾");
+    h.get_by_role_and_label(Role::CheckBox, "Segmentation");
     // BIMCraft: the panel's name in the Tools palette takes the right click too.
     let mut h = bimcraft(BOX);
     press(&mut h, "View");
