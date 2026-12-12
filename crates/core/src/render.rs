@@ -2232,13 +2232,21 @@ fn property_outline(d: &mut Drawing, pl: &crate::model::PropertyLine) {
 /// Actual lettering bounds, including round stroke caps and accents.
 fn text_bounds(prims: &[Prim]) -> Option<[f32; 4]> {
     let mut bounds: Option<[f32; 4]> = None;
-    for p in prims {
+    for p in prims.iter().flat_map(Prim::paint) {
         if let Prim::Line { pts, width, .. } = p {
             for &(x, y) in pts {
                 let r = width / 2.0;
                 bounds = Some(match bounds {
                     None => [x - r, y - r, x + r, y + r],
                     Some(b) => [b[0].min(x - r), b[1].min(y - r), b[2].max(x + r), b[3].max(y + r)],
+                });
+            }
+        }
+        if let Prim::Fill { rings, .. } = p {
+            for &(x, y) in rings.iter().flatten() {
+                bounds = Some(match bounds {
+                    None => [x, y, x, y],
+                    Some(b) => [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)],
                 });
             }
         }
@@ -5619,9 +5627,19 @@ pub(crate) fn plan_raw(
                 }
                 let (x, y) = d.view.px(r.point);
                 let from = d.prims.len();
-                d.text(&r.name, (x, y - 16.0), 13.0, INK);
-                d.text(&r.number, (x, y), 10.0, INK);
-                d.text(&area, (x, y + 14.0), 10.0, INK);
+                if let Some((layout, color)) = project_label(m, r.text_type.as_deref(), &r.name) {
+                    let gap = layout.height as f32 * sheet::DENSITY as f32 * 1.4;
+                    draw_project_label(&mut d, &layout, (x, y - gap), color);
+                    for (text, cy) in [(&r.number, y), (&area, y + gap)] {
+                        if let Some((layout, color)) = project_label(m, r.text_type.as_deref(), text) {
+                            draw_project_label(&mut d, &layout, (x, cy), color);
+                        }
+                    }
+                } else {
+                    d.text(&r.name, (x, y - 16.0), 13.0, INK);
+                    d.text(&r.number, (x, y), 10.0, INK);
+                    d.text(&area, (x, y + 14.0), 10.0, INK);
+                }
                 d.grow(from, (x, y));
                 if let Some(bounds) = text_bounds(&d.prims[from..]) {
                     room_labels.push(bounds);
@@ -8969,6 +8987,19 @@ fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, text: &str, center:
     d.part = part;
 }
 
+/// A named project type laid out in paper millimetres, retaining all its character styles.
+fn project_label(m: &Model, name: Option<&str>, text: &str) -> Option<(crate::text::Layout, [u8; 3])> {
+    let t = m.text_types.get(name?)?;
+    Some((crate::text::layout(t, text, &crate::text::styles(t, text, false, &[])), t.color))
+}
+
+/// A project label centred in the unscaled annotation frame. The caller grows it exactly once.
+fn draw_project_label(d: &mut Drawing, layout: &crate::text::Layout, center: (f32, f32), color: [u8; 3]) {
+    let k = sheet::DENSITY as f32;
+    let frame = NoteFrame { at: (center.0 - layout.width as f32 * k / 2.0, center.1 - layout.height as f32 * k / 2.0), k, angle: 0.0 };
+    lettering(d, layout, frame, Rgb(color[0], color[1], color[2]));
+}
+
 /// The location's angle is clockwise from project north. The plan's counter-clockwise turn puts true north back up.
 fn north_arrow(d: &mut Drawing, m: &Model, at: P2) {
     let (east, north) = (m.site().rotation - d.view.angle).to_radians().sin_cos();
@@ -9045,9 +9076,15 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
         d.line(&[anchor, head], Pen::PROJECTION, INK, false);
     }
     let text = m.tag_text_with(t, rooms);
+    let typed = project_label(m, t.text_type.as_deref(), &text);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
-    let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
+    let (w, h) = typed.as_ref().map_or_else(
+        || ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0),
+        |(layout, _)| {
+            ((layout.width as f32 * sheet::DENSITY as f32 / 2.0 + 5.0).max(8.0), layout.height as f32 * sheet::DENSITY as f32 / 2.0 + 3.0)
+        },
+    );
     let ring = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
         vec![(x - w - 4.0, y), (x - w, y - h), (x + w, y - h), (x + w + 4.0, y), (x + w, y + h), (x - w, y + h)]
     } else {
@@ -9058,7 +9095,11 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text(&text, (x, y), 10.0, INK);
+    if let Some((layout, color)) = &typed {
+        draw_project_label(d, layout, (x, y), *color);
+    } else {
+        d.text(&text, (x, y), 10.0, INK);
+    }
     d.grow(from, (x, y));
 }
 
@@ -9113,6 +9154,7 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
     let text = m.section_heading_text(v);
+    let typed = project_label(m, t.text_type.as_deref(), &text);
     let start_heading = if t.start_marker == crate::headings::SectionMarker::AnnotationFamily {
         t.start_family.clone().map(|family| crate::headings::Heading { family: Some(family), ..Default::default() })
     } else {
@@ -9142,15 +9184,28 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
             crate::headings::SectionMarker::None => {}
         }
         let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
-        let size = t.text_size as f32;
-        let back = font::width(&text, size) / 2.0 + 8.0;
+        let size = typed.as_ref().map_or(t.text_size as f32, |(l, _)| l.height as f32 * sheet::DENSITY as f32);
+        let width = typed.as_ref().map_or_else(|| font::width(&text, size), |(l, _)| l.width as f32 * sheet::DENSITY as f32);
+        let back = width / 2.0 + 8.0;
         let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
-        d.text(&text, at, size, ink);
+        if let Some((layout, color)) = &typed {
+            draw_project_label(d, layout, at, *color);
+        } else {
+            d.text(&text, at, size, ink);
+        }
         // Keep the reference close to the head even when a long section name reaches the view edge.
         if let Some(reference) = section_reference(m, id) {
-            let back = font::width(&reference, size) / 2.0 + 8.0;
+            let typed_reference = project_label(m, t.text_type.as_deref(), &reference);
+            let width =
+                typed_reference.as_ref().map_or_else(|| font::width(&reference, size), |(l, _)| l.width as f32 * sheet::DENSITY as f32);
+            let back = width / 2.0 + 8.0;
             let line = if uy > 0.0 { -1.4 * size } else { 1.4 * size };
-            d.text(&reference, (a.0 - ux * back + t.heading.text_offset[0] as f32, at.1 + line), size, ink);
+            let reference_at = (a.0 - ux * back + t.heading.text_offset[0] as f32, at.1 + line);
+            if let Some((layout, color)) = &typed_reference {
+                draw_project_label(d, layout, reference_at, *color);
+            } else {
+                d.text(&reference, reference_at, size, ink);
+            }
         }
         d.grow(from, a);
     }
@@ -9258,6 +9313,20 @@ fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (
     (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32)
 }
 
+fn project_mark_text_at(
+    t: &crate::headings::ElevationType,
+    layout: Option<&crate::text::Layout>,
+    text: &str,
+    c: (f32, f32),
+    dir: (f32, f32),
+) -> (f32, f32) {
+    let Some(layout) = layout else { return mark_text_at(t, text, c, dir) };
+    let (lx, ly) = dir;
+    let k = sheet::DENSITY as f32;
+    let back = MARK_R + MARK_NAME_GAP + layout.width as f32 * k / 2.0 * lx.abs() + layout.height as f32 * k / 2.0 * ly.abs();
+    (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32)
+}
+
 /// The box an elevation mark takes in pixels (`[left, top, right, bottom]`), its ring, its arrow and its text, `k` times as
 /// big as annotation is, a gap round it: what [`elevation_mark`] draws.
 // shortcut: a mark drawn by an annotation family is taken to be the built-in mark's size; measure the family's own if names
@@ -9265,8 +9334,12 @@ fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (
 pub(crate) fn elevation_mark_box(view: &View, m: &Model, v: &Section, k: f32) -> [f32; 4] {
     let c = view.px(crate::elevation::mark(v));
     let (t, text) = (m.elevation_type(v), m.elevation_heading_text(v));
-    let at = mark_text_at(&t, &text, c, looking_px(view, v));
-    let (w, h) = (font::width(&text, t.text_size as f32), t.text_size as f32);
+    let typed = project_label(m, t.text_type.as_deref(), &text);
+    let at = project_mark_text_at(&t, typed.as_ref().map(|(l, _)| l), &text, c, looking_px(view, v));
+    let (w, h) = typed.as_ref().map_or_else(
+        || (font::width(&text, t.text_size as f32), t.text_size as f32),
+        |(l, _)| (l.width as f32 * sheet::DENSITY as f32, l.height as f32 * sheet::DENSITY as f32),
+    );
     let reach = MARK_R + MARK_ARROW;
     let grown = |from: f32, to: f32| from + (to - from) * k;
     [
@@ -9284,6 +9357,7 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
     let t = m.elevation_type(v);
     let c = d.view.px(crate::elevation::mark(v));
     let text = m.elevation_heading_text(v);
+    let typed = project_label(m, t.text_type.as_deref(), &text);
     if t.marker == crate::headings::ElevationMarker::AnnotationFamily && t.heading.family.is_some() {
         let owner = elevation_values(m, v, view);
         let line = v.end - v.start;
@@ -9318,7 +9392,12 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
         crate::headings::ElevationMarker::None => {}
     }
     let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
-    d.text(&text, mark_text_at(&t, &text, c, (lx, ly)), t.text_size as f32, ink);
+    let at = project_mark_text_at(&t, typed.as_ref().map(|(l, _)| l), &text, c, (lx, ly));
+    if let Some((layout, color)) = &typed {
+        draw_project_label(d, layout, at, *color);
+    } else {
+        d.text(&text, at, t.text_size as f32, ink);
+    }
     d.grow(from, c);
 }
 
