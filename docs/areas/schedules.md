@@ -79,6 +79,10 @@ command's reply, CSV, XLSX and the desktop's view lose it too) while it still so
 with every field hidden is refused. A schedule with none of these is drawn exactly as before, and a file from before them
 reads as it did (each is a serde default).
 
+A schedule sorted or grouped by `Level` lists the levels from the lowest up, as the project's levels stand, not by their
+names (`PISO 2` before `PISO 10`, `SUBSUELO 1` before `PLANTA BAJA`); a name that is no level's comes after every level.
+Phases sort the same way, in the project's order (`schedule::sorts_as`).
+
 ## The same numbers as Revit
 
 `crosscheck.rs` holds the numbers schedules show against Revit's ([tools/revit-crosscheck](../../tools/revit-crosscheck/README.md)):
