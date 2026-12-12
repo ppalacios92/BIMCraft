@@ -188,11 +188,55 @@ impl BimApp {
         }
     }
 
-    /// The Electrical tab: Revit's Electrical panel, a board, a device and a luminaire, and the conduit, tray and wire between.
-    pub(crate) fn electrical_tab(&mut self, ui: &mut Ui) {
+    /// The Systems tab, as the reference has it: HVAC (a duct), its fabrication, detailing, P&ID and mechanical panels,
+    /// Plumbing & Piping (a pipe and what goes on it), Electrical (the runs, the board, devices and luminaires, a circuit and a
+    /// panel schedule), BIMCraft's Symbols, then Model and Work Plane.
+    pub(crate) fn systems_tab(&mut self, ui: &mut Ui) {
         self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
+        panel(ui, msg!("HVAC"), |ui| {
+            let duct = (
+                Icon::Duct,
+                "Duct",
+                msg!("Duct (DT): click its start and its end; a chain of clicks makes a duct for each step"),
+                Tool::Run("duct", None),
+            );
+            self.buttons(ui, &[duct]);
+        });
+        for title in [msg!("Fabrication"), msg!("MEP Detailing"), msg!("P&ID Collaboration"), msg!("Mechanical")] {
+            crate::missing::panel(ui, title);
+        }
+        panel(ui, msg!("Plumbing & Piping"), |ui| {
+            let pipe = (
+                Icon::Pipe,
+                "Pipe",
+                msg!("Pipe (PI): click its start and its end; a chain of clicks makes a pipe for each step"),
+                Tool::Run("pipe", None),
+            );
+            self.buttons(ui, &[pipe, Self::fixture_button("fitting"), Self::fixture_button("accessory"), Self::fixture_button("plumbing")]);
+        });
         panel(ui, "Electrical", |ui| {
-            self.buttons(ui, &[Self::fixture_button("equipment"), Self::fixture_button("device"), Self::fixture_button("lighting")]);
+            let wire = (
+                Icon::Wire,
+                "Wire",
+                msg!("Wire (EW): click its start and its end; a chain of clicks makes a wire for each step"),
+                Tool::Run("wire", None),
+            );
+            let tray = (
+                Icon::CableTray,
+                "Cable Tray",
+                msg!("Cable Tray (CT): click its start and its end; a chain of clicks makes a tray for each step"),
+                Tool::Run("cabletray", None),
+            );
+            let conduit = (
+                Icon::Conduit,
+                "Conduit",
+                msg!("Conduit (CN): click its start and its end; a chain of clicks makes a conduit for each step"),
+                Tool::Run("conduit", None),
+            );
+            self.buttons(
+                ui,
+                &[wire, tray, conduit, Self::fixture_button("equipment"), Self::fixture_button("device"), Self::fixture_button("lighting")],
+            );
             let tip = msg!("Create Circuit: the selected devices on the selected distribution board, behind one breaker");
             if big_button(ui, Icon::Wire, "Create Circuit", false, tip).clicked() {
                 self.create_circuit();
@@ -210,27 +254,8 @@ impl BimApp {
                 self.run("symbol_set", serde_json::json!({"set": "arei"}));
             }
         });
-        panel(ui, msg!("Conduit & Wire"), |ui| {
-            let conduit = (
-                Icon::Conduit,
-                "Conduit",
-                msg!("Conduit (CN): click its start and its end; a chain of clicks makes a conduit for each step"),
-                Tool::Run("conduit", None),
-            );
-            let tray = (
-                Icon::CableTray,
-                "Cable Tray",
-                msg!("Cable Tray (CT): click its start and its end; a chain of clicks makes a tray for each step"),
-                Tool::Run("cabletray", None),
-            );
-            let wire = (
-                Icon::Wire,
-                "Wire",
-                msg!("Wire (EW): click its start and its end; a chain of clicks makes a wire for each step"),
-                Tool::Run("wire", None),
-            );
-            self.buttons(ui, &[conduit, tray, wire]);
-        });
+        self.model_panel(ui, true);
+        self.work_plane_panel(ui);
     }
 
     /// The Data tab (lógica, dados e voz, NBR 14565): its outlets, its rack and panels, and the trays and cabling between.
@@ -285,20 +310,6 @@ impl BimApp {
                 Tool::Run("groundconductor", None),
             );
             self.buttons(ui, &[Self::fixture_button("earthing"), Self::fixture_button("inspection"), ground]);
-        });
-    }
-
-    /// The Plumbing tab: Revit's Plumbing & Piping panel, a pipe, the fixtures that go on it and what joins and stops it.
-    pub(crate) fn plumbing_tab(&mut self, ui: &mut Ui) {
-        self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
-        panel(ui, msg!("Plumbing & Piping"), |ui| {
-            let pipe = (
-                Icon::Pipe,
-                "Pipe",
-                msg!("Pipe (PI): click its start and its end; a chain of clicks makes a pipe for each step"),
-                Tool::Run("pipe", None),
-            );
-            self.buttons(ui, &[pipe, Self::fixture_button("plumbing"), Self::fixture_button("fitting"), Self::fixture_button("accessory")]);
         });
     }
 }
