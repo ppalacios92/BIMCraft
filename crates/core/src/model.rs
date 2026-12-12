@@ -1238,6 +1238,9 @@ pub struct Room {
     pub point: P2,
     pub name: String,
     pub number: String,
+    /// The project's text type for its name, number and area; none keeps the built-in lettering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
     /// What a file from before format 20 holds, a colour of the room's own on plans: `Model::migrate` moves it to a room
     /// type (`RoomType::colour`), so a room of the project has none, and `Model::check` refuses one.
     #[serde(default, skip_serializing)]
@@ -1330,6 +1333,7 @@ impl Room {
             point,
             name: name.into(),
             number: number.into(),
+            text_type: None,
             colour: None,
             params: BTreeMap::new(),
             base_offset: 0.0,
@@ -2318,6 +2322,9 @@ pub struct Tag {
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// The project's text type for this label; none keeps the built-in stroke lettering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
 }
 
 impl Tag {
@@ -12096,6 +12103,11 @@ impl Model {
         }
         for (n, t) in &self.section_types {
             t.check(n)?;
+            if let Some(name) = &t.text_type {
+                let who = format!("section type `{n}` text type");
+                text(&who, "name", name)?;
+                known(&who, name, &self.text_types)?;
+            }
             self.check_heading_family(&t.heading, &format!("section type `{n}`"))?;
             for (what, family) in [("start", &t.start_family), ("end", &t.end_family)] {
                 if let Some(family) = family {
@@ -12106,6 +12118,11 @@ impl Model {
         }
         for (n, t) in &self.elevation_types {
             t.check(n)?;
+            if let Some(name) = &t.text_type {
+                let who = format!("elevation type `{n}` text type");
+                text(&who, "name", name)?;
+                known(&who, name, &self.text_types)?;
+            }
             self.check_heading_family(&t.heading, &format!("elevation type `{n}`"))?;
         }
         for (id, e) in self.elements.iter() {
@@ -13214,6 +13231,10 @@ impl Model {
                 point(&who, r.point)?;
                 text(&who, "name", &r.name)?;
                 text(&who, "number", &r.number)?;
+                if let Some(name) = &r.text_type {
+                    text(&who, "text_type", name)?;
+                    known(&format!("{who} text type"), name, &self.text_types)?;
+                }
                 kept(&who, r)?;
                 known(&who, &r.type_name, &self.types.room)?;
                 if r.colour.is_some() {
@@ -14570,6 +14591,10 @@ impl Model {
                 }
             }
             Element::Tag(t) => {
+                if let Some(name) = &t.text_type {
+                    text(&who, "text_type", name)?;
+                    known(&format!("{who} text type"), name, &self.text_types)?;
+                }
                 let Some(host) = self.elements.get(t.host) else {
                     return Err(format!("{who}: element {} doesn't exist", t.host));
                 };

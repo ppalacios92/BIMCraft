@@ -7165,6 +7165,7 @@ impl BimApp {
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,
+                        text_type: None,
                     }));
                 }
                 return;
