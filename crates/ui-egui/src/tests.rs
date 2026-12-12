@@ -12,11 +12,145 @@ use bimcraft_core::sample::SAMPLE;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::NodeT;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 mod parameter_precision;
+
+#[test]
+fn bulk_selection_helper_handles_empty_and_read_only_lists() {
+    let mut h = Harness::builder().build_ui_state(
+        |ui, state: &mut (Vec<bool>, bool)| {
+            if let Some(on) = crate::popup::selection_buttons(ui, state.1 && !state.0.is_empty()) {
+                state.0.fill(on);
+            }
+        },
+        (vec![true, false], true),
+    );
+    h.run();
+    h.get_by_label("Select None").click();
+    h.run();
+    assert_eq!(h.state().0, vec![false, false]);
+    h.get_by_label("Select All").click();
+    h.run();
+    assert_eq!(h.state().0, vec![true, true]);
+    h.state_mut().1 = false;
+    h.run();
+    assert!(h.get_by_label("Select All").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Select None").accesskit_node().is_disabled());
+    h.state_mut().0.clear();
+    h.state_mut().1 = true;
+    h.run();
+    assert!(h.get_by_label("Select All").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Select None").accesskit_node().is_disabled());
+}
+
+#[test]
+fn bulk_selection_filter_clears_and_restores_the_dialog_outcome() {
+    let mut h = app(BOX);
+    let mut selected = ids(&h, "wall");
+    let door = h.state_mut().session.execute("door", &json!({"wall": selected[0], "offset": 2000})).unwrap()["id"].as_u64().unwrap();
+    selected.push(door);
+    for on in [false, true] {
+        h.state_mut().selection = selected.clone();
+        h.state_mut().open_filter();
+        h.run();
+        press(&mut h, "Select None");
+        assert_eq!(h.state().selection_filter.as_ref().unwrap().off.len(), 2);
+        if on {
+            press(&mut h, "Select All");
+            assert!(h.state().selection_filter.as_ref().unwrap().off.is_empty());
+        }
+        press(&mut h, "OK");
+        assert_eq!(h.state().selection, if on { selected.clone() } else { vec![] });
+    }
+}
+
+#[test]
+fn bulk_selection_dialogs_in_both_profiles_and_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_BULK_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (profile, make) in [("compact", bimcraft as fn(&str) -> Harness<'static, BimApp>), ("tabs", app)] {
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("light-canvas", true, true)] {
+            let mut h = make(BOX);
+            h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.set_size(vec2(1600.0, 1000.0));
+            h.state_mut().selection = ids(&h, "wall");
+            h.state_mut().open_filter();
+            h.run();
+            for label in ["Select All", "Select None"] {
+                assert!(h.query_by_role_and_label(Role::Button, label).is_some());
+            }
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("filter-{profile}-{look}.png"))).unwrap();
+            h.state_mut().selection_filter = None;
+            h.state_mut().open_graphics(0);
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("categories-{profile}-{look}.png"))).unwrap();
+            h.state_mut().vg_dialog = None;
+            h.state_mut().open_print_sets(None);
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("print-sets-{profile}-{look}.png"))).unwrap();
+        }
+    }
+}
+
+#[test]
+fn bulk_selection_categories_apply_together_and_undo_once() {
+    let mut h = app(BOX);
+    let before = h.state().session.history().len();
+    shortcut(&mut h, "VV");
+    press(&mut h, "Select None");
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Walls").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    assert!(plan_graphics(&h, 100000).is_default());
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.history().len(), before + 1);
+    assert!(bimcraft_core::graphics::MODEL.iter().all(|c| plan_graphics(&h, 100000).hides(c)));
+    shortcut(&mut h, "VV");
+    press(&mut h, "Select All");
+    press(&mut h, "OK");
+    assert!(bimcraft_core::graphics::MODEL.iter().all(|c| !plan_graphics(&h, 100000).hides(c)));
+    assert_eq!(h.state().session.history().len(), before + 2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(plan_graphics(&h, 100000).hides("wall"));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(!plan_graphics(&h, 100000).hides("wall"));
+}
+
+#[test]
+fn bulk_selection_print_views_save_together_and_undo_once() {
+    let mut h = app(BOX);
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().session.execute("print_set", &json!({"name": "Issue", "views": [level]})).unwrap();
+    let before = h.state().session.history().len();
+    h.state_mut().open_print_sets(Some("Issue".into()));
+    h.run();
+    press(&mut h, "Select None");
+    assert!(h.state().print_sets.as_ref().unwrap().checked.is_empty());
+    h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click();
+    h.run();
+    assert!(h.state().session.model.print_sets["Issue"].views.is_empty());
+    assert_eq!(h.state().session.history().len(), before + 1);
+    press(&mut h, "Select All");
+    let count = h.state().printables().len();
+    assert_eq!(h.state().print_sets.as_ref().unwrap().checked.len(), count);
+    h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click();
+    h.run();
+    assert_eq!(h.state().session.model.print_sets["Issue"].views.len(), count);
+    assert_eq!(h.state().session.history().len(), before + 2);
+    h.state_mut().print_sets = None;
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(h.state().session.model.print_sets["Issue"].views.is_empty());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(h.state().session.model.print_sets["Issue"].views.len(), 1);
+}
 
 use crate::context::Action;
 use crate::{BimApp, Sheet, Tab, Tool};
@@ -5972,7 +6106,7 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     // The search narrows the rows; None hides what it found and no more.
     type_role(&mut h, Role::TextInput, "Category name search:", "wal");
     assert!(h.query_by_role_and_label(Role::CheckBox, "Floors").is_none());
-    press(&mut h, "None");
+    press(&mut h, "Select None");
     press(&mut h, "OK");
     let g = plan_graphics(&h, 100000);
     assert!(g.categories["floor"].halftone && g.categories["floor"].cut.fill.is_none());
@@ -5980,7 +6114,7 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     // Invert shows them again and hides the rest; All shows everything.
     shortcut(&mut h, "VV");
     press(&mut h, "Invert");
-    press(&mut h, "All");
+    press(&mut h, "Select All");
     press(&mut h, "OK");
     assert!(!plan_graphics(&h, 100000).hides("wall"));
     // Object Styles… stands in its place, for what isn't overridden, and gives it back as it was.
