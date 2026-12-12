@@ -268,6 +268,11 @@ impl BimApp {
                 Some(Command::Copy) => self.copy_to_clipboard(ui.ctx(), false),
                 None => {}
             }
+            // Match Type Properties (MA), last: the first element's type given to the ones picked after it.
+            let tip = msg!("Match Type Properties (MA): the first selected element's type given to the others selected");
+            if crate::big_button(ui, crate::icons::Icon::TypeProperties, msg!("Match Type Properties"), false, tip).clicked() {
+                self.match_properties();
+            }
         });
     }
 
