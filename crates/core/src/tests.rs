@@ -2501,6 +2501,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "Pub", "folder": 5, "folders": [{"name": "../x", "entries": [{"print_set": "Set", "format": "pdf", "name": "}"}]}]}),
         json!({"name": "Pub", "folders": [{"name": "a", "entries": [{"print_set": "Set", "format": "pdf"}, {"print_set": "Set", "format": "pdf"}]}], "duplicate": "", "overwrite": []}),
         json!({"point": [f64::MAX, 0]}),
+        json!({"views": {"group_by": ["Name", "Name", 5, null]}, "sheets": {"group_by": []}, "schedules": 7}),
+        json!({"views": {"group_by": ["a", "b", "c", "d"]}, "sheets": null, "colour": 1}),
         json!({"point": [2000, 2000], "frozen": "x", "top_level": [], "limit_offset": 1e308, "base_offset": -1e308}),
         json!({"point": [2000, 2000], "frozen": true, "limit_offset": -2500}),
         json!({"view": 100000, "show": ["roomreference"], "categories": {"roomreference": {"shown": 5}}}),
