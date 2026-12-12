@@ -1626,8 +1626,14 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
 }
 
 /// What field `name` of category `cat` sorts and groups by, where a row's value for it is `v`: a phase, its place
-/// in the project's order (a phase never taken down comes after every phase), not its name; the rest, itself.
+/// in the project's order (a phase never taken down comes after every phase), not its name; a level, its place from the
+/// lowest up (a name that is no level's comes after every level), not its name; the rest, itself.
 fn sorts_as(m: &Model, cat: &str, name: &str, v: Value) -> Value {
+    if name == LEVEL.0 && own_field(cat, name) {
+        let levels = m.levels();
+        let place = v.as_str().and_then(|n| levels.iter().position(|(_, l)| l.name == n)).unwrap_or(levels.len());
+        return serde_json::json!(place);
+    }
     if !matches!(name, phasing::CREATED | phasing::DEMOLISHED) || !own_field(cat, name) {
         return v;
     }
@@ -2095,5 +2101,45 @@ mod tests {
             totals: Some(vec![Value::Null, json!(1.5)]),
         };
         assert_eq!(to_csv(&t), "Name,Area (m²)\n\"A, B\",1.5\n\"say \"\"hi\"\"\",\n,1.5\n");
+    }
+}
+
+#[cfg(test)]
+mod level_order_tests {
+    use crate::engine::Session;
+    use serde_json::{Value, json};
+
+    fn run(s: &mut Session, c: &str, p: Value) -> Value {
+        s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
+    }
+
+    /// Three levels whose names sort the other way from their heights, a wall on each.
+    fn storeys() -> Session {
+        let mut s = Session::new();
+        for (name, z) in [("PISO 10", 31500.0), ("SUBSUELO 1", -3000.0), ("PISO 2", 3500.0), ("PLANTA BAJA", 0.0)] {
+            run(&mut s, "level", json!({"name": name, "elevation": z}));
+            run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "level": name, "height": 3000}));
+        }
+        s
+    }
+
+    fn levels(t: &Value) -> Vec<String> {
+        t["rows"].as_array().into_iter().flatten().map(|r| r[0].as_str().unwrap_or_default().to_string()).collect()
+    }
+
+    #[test]
+    fn a_schedule_sorted_by_level_lists_levels_by_height_not_by_name() {
+        let mut s = storeys();
+        let t = run(&mut s, "schedule", json!({"name": "W", "category": "walls", "fields": ["Level", "Length"], "sort": ["Level"]}));
+        let got: Vec<String> = levels(&t).into_iter().filter(|l| l != "Level 1" && l != "Level 2").collect();
+        assert_eq!(got, ["SUBSUELO 1", "PLANTA BAJA", "PISO 2", "PISO 10"]);
+        let t = run(
+            &mut s,
+            "schedule",
+            json!({"name": "G", "category": "walls", "fields": ["Level", "Length"],
+                                                "sort": [{"field": "Level", "descending": true}], "grouped": true}),
+        );
+        let got: Vec<String> = levels(&t).into_iter().filter(|l| l != "Level 1" && l != "Level 2").collect();
+        assert_eq!(got, ["PISO 10", "PISO 2", "PLANTA BAJA", "SUBSUELO 1"]);
     }
 }
