@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::browser::{self, Tree};
 use crate::engine::Session;
-use crate::model::Model;
+use crate::model::{Element, Model};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -92,4 +92,18 @@ fn the_browser_groups_only_by_parameters_the_project_has() {
     run(&mut s, "browser_organization", json!({"sheets": {"group_by": ["Group"]}}));
     let err = s.execute("parameter", &json!({"name": "Group", "delete": true})).unwrap_err();
     assert!(err.contains("browser"), "{err}");
+}
+
+#[test]
+fn a_levels_plans_that_are_not_views_of_their_own_are_filed_with_its_floor_plan() {
+    let (mut s, ..) = project();
+    run(&mut s, "browser_organization", json!({"views": {"group_by": ["Group"]}}));
+    let level = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Level(_)).then_some(*id)).unwrap();
+    // Before its floor plan is a view of its own, the level's plans have no folder but none.
+    assert_eq!(browser::path(&s.model, Tree::Views, level), Some(vec![browser::NO_VALUE.to_string()]));
+    // Its floor plan renamed is a view, grouped; its ceiling plan, still the level's, goes where the floor plan goes.
+    run(&mut s, "rename", json!({"level": level, "plan": "floor", "rename": "PLANTA ESTRUCTURAL L01"}));
+    let floor = s.model.primary_plan(level, false).unwrap();
+    run(&mut s, "modify", json!({"id": floor, "params": {"Group": "Z - TRABAJO"}}));
+    assert_eq!(browser::path(&s.model, Tree::Views, level), Some(vec!["Z - TRABAJO".to_string()]));
 }
