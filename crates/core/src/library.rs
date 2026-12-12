@@ -1732,6 +1732,12 @@ impl crate::model::Element {
                 let mut fields: Vec<&mut String> =
                     sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
                 rules_refs(&mut fields, &mut sc.filters, f);
+                // The text types its style letters in.
+                if let Some(st) = &mut sc.style {
+                    for t in [&mut st.title, &mut st.headings, &mut st.body] {
+                        f(&Kind::TextType, t);
+                    }
+                }
             }
             _ => {}
         }
