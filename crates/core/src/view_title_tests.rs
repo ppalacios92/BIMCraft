@@ -80,3 +80,20 @@ fn a_view_title_names_text_types_the_project_has_and_keeps_them() {
     assert!(s.execute("text_type", &json!({"name": "Title 4.0", "delete": true})).is_err());
     assert!(s.model.text_types.contains_key("Title 4.0"));
 }
+
+#[test]
+fn a_3d_view_on_a_sheet_prints_its_scale_prefix_alone_and_leaves_the_title_blocks_scale_to_the_others() {
+    let mut s = Session::new();
+    let sheet = sheet_with_a_plan(&mut s);
+    run(&mut s, "text_type", json!({"name": "Title 4.0", "size": 4.0, "bold": true, "underline": true}));
+    run(&mut s, "text_type", json!({"name": "Scale 2.0", "size": 2.0}));
+    run(&mut s, "view_title", json!({"name": "Title 4.0", "scale": "Scale 2.0", "scale_prefix": "ESC "}));
+    run(&mut s, "place", json!({"sheet": "A101", "view": "{3D}", "scale": 250}));
+
+    let letters = lettering(&crate::sheet::draw(&s.model, sheet).unwrap());
+    assert!(letters.contains(&("ESC".to_string(), 2.0, false, false)), "the 3D view's title has no scale: {letters:?}");
+    assert!(!letters.iter().any(|(t, ..)| t == "ESC 1 : 250"), "{letters:?}");
+    assert!(letters.contains(&("ESC 1 : 100".to_string(), 2.0, false, false)), "the plan keeps its scale: {letters:?}");
+    // The title block's scale is the plan's alone, not AS INDICATED.
+    assert_eq!(crate::sheet::title_values(&s.model, sheet).get("SCALE").map(String::as_str), Some("1 : 100"));
+}
