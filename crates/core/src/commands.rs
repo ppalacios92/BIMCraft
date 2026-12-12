@@ -4074,6 +4074,18 @@ pub static ALL: &[Command] = &[
     )
     .menu("Manage > Phasing"),
     edit(
+        "browser_organization",
+        ui_msg!("Browser Organization"),
+        &[],
+        "{views?, sheets?, schedules?} how the Project Browser groups each tree: `{group_by: [parameter, …]}`, one to three of \
+         the project's parameters, the first the outer folder, each row filed under its values (`(none)` where it has none), \
+         or null to list that tree by kind again. A tree not given stays as it is. The parameters are made for views, sheets \
+         or schedules with `parameter` (categories planview, view3d, section, elevation, detail, sheet, schedule) and set on \
+         each with `modify {id, params}`. Replies with the whole organization",
+        browser_organization,
+    )
+    .menu("View > User Interface"),
+    edit(
         "phase_filter",
         ui_msg!("Phase Filter"),
         &[],
@@ -20699,6 +20711,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     let v = Section {
+        params: Default::default(),
         name: name.clone(),
         type_name: type_name.clone(),
         number: number.clone(),
@@ -20792,6 +20805,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             .clone()
             .or_else(|| if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None });
         let v = Section {
+            params: Default::default(),
             name: name.clone(),
             type_name: type_name.clone(),
             number: number.clone(),
@@ -20847,6 +20861,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None }
             });
             let v = Section {
+                params: Default::default(),
                 name: name.clone(),
                 type_name: type_name.clone(),
                 number: number.clone(),
@@ -20952,6 +20967,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
     };
     let parent_guid = m.guid(parent);
     let id = s.model_mut().insert(Element::DetailView(DetailView {
+        params: Default::default(),
         name: name.clone(),
         parent: parent_guid,
         region,
@@ -21189,6 +21205,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     };
     let dependent = mode == "dependent";
     let new = PlanView {
+        params: Default::default(),
         level,
         name: name.clone(),
         primary: false,
@@ -21550,7 +21567,15 @@ fn new_sheet(s: &mut Session, p: &Value) -> R {
         Some(v) => field_values(c, "fields", v, &BTreeMap::new())?,
         None => BTreeMap::new(),
     };
-    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, orientation, title_block, fields }));
+    let id = s.model_mut().insert(Element::Sheet(Sheet {
+        params: Default::default(),
+        number: number.clone(),
+        name,
+        size,
+        orientation,
+        title_block,
+        fields,
+    }));
     Ok(json!({"id": id, "number": number}))
 }
 
@@ -25201,6 +25226,14 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
+fn browser_organization(s: &mut Session, p: &Value) -> R {
+    let c = "browser_organization";
+    if !p.is_object() {
+        return Err(bad(c, "params are {views?, sheets?, schedules?}"));
+    }
+    crate::browser::command(s.model_mut(), p).map_err(|e| bad(c, e))
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
@@ -28499,6 +28532,7 @@ fn rename(s: &mut Session, p: &Value) -> R {
                 let l = m.level(level).ok_or_else(|| bad(c, "there's no such level"))?;
                 let level_guid = m.guid(level);
                 let view = PlanView {
+                    params: Default::default(),
                     level: level_guid,
                     name: to.clone(),
                     primary: true,
