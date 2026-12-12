@@ -262,6 +262,7 @@ pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, show
         let start = l * back + r * a;
         let end = l * back + r * b;
         let section = Section {
+            params: Default::default(),
             name: side.name().into(),
             type_name: None,
             number: None,
