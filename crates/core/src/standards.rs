@@ -951,9 +951,21 @@ impl StandardDefinition {
             .or_else(|| self.text_types.values().next().map(|t| t.size));
         let texts: Vec<(String, crate::text::TextType)> = self.text_types.iter().map(|(n, t)| (n.clone(), t.clone())).collect();
         self.text_types.clear();
-        for (_, type_) in texts {
+        let mut renamed_texts = BTreeMap::new();
+        for (old, type_) in texts {
             let new = format!("{name} – Text {:.1}", type_.size);
+            renamed_texts.insert(old, new.clone());
             self.text_types.insert(new, type_);
+        }
+        for text_type in self
+            .section_types
+            .values_mut()
+            .filter_map(|t| t.text_type.as_mut())
+            .chain(self.elevation_types.values_mut().filter_map(|t| t.text_type.as_mut()))
+        {
+            if let Some(new) = renamed_texts.get(text_type) {
+                text_type.clone_from(new);
+            }
         }
         self.text_type_name =
             adopted_size.map(|size| format!("{name} – Text {size:.1}")).or_else(|| self.text_types.keys().next().cloned());
