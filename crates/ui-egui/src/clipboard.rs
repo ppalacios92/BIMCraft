@@ -594,6 +594,9 @@ impl BimApp {
                 if d.offered.is_empty() {
                     ui.label(RichText::new(t(msg!("None of this project's views is like the one they were copied from."))).weak());
                 }
+                if let Some(on) = crate::popup::selection_buttons(ui, !d.offered.is_empty()) {
+                    d.picked = if on { d.offered.iter().map(|(id, _)| *id).collect() } else { Default::default() };
+                }
                 ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     for (id, name) in &d.offered {
                         let mut on = d.picked.contains(id);
