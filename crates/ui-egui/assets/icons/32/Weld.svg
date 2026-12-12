@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Weld</title>
+<g transform="translate(0.24 0.24) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 16h20v4H2z" fill="#f4f4f2"/>
+<path d="M10 4h4v12h-4z" fill="#dededc"/>
+<path d="M14 16v-4l4 4z M10 16v-4l-4 4z" fill="#858583"/>
+</g>
+</g>
+</svg>
