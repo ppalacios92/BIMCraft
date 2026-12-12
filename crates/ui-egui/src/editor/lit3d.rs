@@ -231,6 +231,7 @@ impl FamilyEditor {
         super::view_graphics::lay_over(&mut graphics, &own);
         graphics.elements.extend(parted);
         m.insert(Element::View3D(View3D {
+            params: Default::default(),
             name: "{3D}".into(),
             azimuth: AZIMUTH,
             elevation: ELEVATION,
