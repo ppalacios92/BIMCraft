@@ -52,6 +52,15 @@ impl Index {
     pub fn names(&self) -> Vec<String> {
         self.families.values().filter_map(|f| f.first().map(|x| x.family.clone())).collect()
     }
+
+    /// Files `face` under its family, and under `legacy` too, the family of old its font names where that is another
+    /// (Windows' Arial Narrow is of family Arial, style Narrow, and of old family Arial Narrow): there it is named so.
+    pub fn add(&mut self, face: SystemFace, legacy: Option<String>) {
+        if let Some(legacy) = legacy.filter(|l| !l.eq_ignore_ascii_case(&face.family)) {
+            self.families.entry(legacy.to_lowercase()).or_default().push(SystemFace { family: legacy, ..face.clone() });
+        }
+        self.families.entry(face.family.to_lowercase()).or_default().push(face);
+    }
 }
 
 /// The folders this system keeps fonts in.
@@ -90,8 +99,8 @@ pub fn scan(folders: &[PathBuf]) -> Index {
     let mut index = Index::default();
     for path in files {
         let path: Arc<Path> = Arc::from(path.as_path());
-        for face in faces(&path).unwrap_or_default() {
-            index.families.entry(face.family.to_lowercase()).or_default().push(face);
+        for (face, legacy) in faces(&path).unwrap_or_default() {
+            index.add(face, legacy);
         }
     }
     index
@@ -116,8 +125,8 @@ fn walk(folder: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The faces file `path` holds, read from its headers.
-fn faces(path: &Arc<Path>) -> Option<Vec<SystemFace>> {
+/// The faces file `path` holds, read from its headers, each with its family of old where that is another.
+fn faces(path: &Arc<Path>) -> Option<Vec<(SystemFace, Option<String>)>> {
     let mut f = std::fs::File::open(path).ok()?;
     let head = read_at(&mut f, 0, 12)?;
     let starts: Vec<u32> = if head.get(0..4)? == b"ttcf" {
@@ -136,8 +145,8 @@ fn faces(path: &Arc<Path>) -> Option<Vec<SystemFace>> {
     Some(out)
 }
 
-/// The face whose table directory starts at `start`.
-fn face(f: &mut std::fs::File, start: u32, path: &Arc<Path>, index: u32) -> Option<SystemFace> {
+/// The face whose table directory starts at `start`, and its family of old where that is another.
+fn face(f: &mut std::fs::File, start: u32, path: &Arc<Path>, index: u32) -> Option<(SystemFace, Option<String>)> {
     let head = read_at(f, start, 12)?;
     let version = be32(&head, 0)?;
     if !matches!(version, 0x0001_0000 | 0x4F54_544F | 0x7472_7565) {
@@ -152,7 +161,7 @@ fn face(f: &mut std::fs::File, start: u32, path: &Arc<Path>, index: u32) -> Opti
         tables.insert(tag, (be32(r, 8)?, be32(r, 12)?));
     }
     let name = tables.get(b"name").and_then(|&(o, l)| read_at(f, o, l.min(MAX_NAME)))?;
-    let family = name_of(&name, &[16, 1])?;
+    let (family, legacy) = family_names(&name)?;
     let (mut weight, mut italic, mut width) = (400, false, 5);
     if let Some(os2) = tables.get(b"OS/2").and_then(|&(o, l)| read_at(f, o, l.min(96))) {
         weight = be16(&os2, 4).filter(|w| (1..=1000).contains(w)).unwrap_or(400);
@@ -167,7 +176,15 @@ fn face(f: &mut std::fs::File, start: u32, path: &Arc<Path>, index: u32) -> Opti
     if width == 5 && ["narrow", "condensed", "compressed", "cond"].iter().any(|w| sub.split_whitespace().any(|x| x == *w)) {
         width = 3;
     }
-    Some(SystemFace { family, path: path.clone(), index, weight, italic, variable: tables.contains_key(b"fvar"), width })
+    Some((SystemFace { family, path: path.clone(), index, weight, italic, variable: tables.contains_key(b"fvar"), width }, legacy))
+}
+
+/// A `name` table's family: its typographic one (16), else its family of old (1); and the family of old where it is
+/// another, which is how most programs name the face.
+fn family_names(name: &[u8]) -> Option<(String, Option<String>)> {
+    let family = name_of(name, &[16, 1])?;
+    let legacy = name_of(name, &[1]).filter(|l| !l.eq_ignore_ascii_case(&family));
+    Some((family, legacy))
 }
 
 /// The first of the names `ids` a `name` table has, in English where it says which: Windows' or Unicode's (UTF-16), else
@@ -313,6 +330,48 @@ mod tests {
         assert!(index.family("IBM Plex Sans").unwrap()[0].variable, "Plex Sans varies its weight");
         assert!(load(&mono.path).is_some_and(|b| b.len() == crate::text::PLEX_MONO.len()));
         assert!(load(&dir.path().join("missing.ttf")).is_none());
+    }
+
+    /// A `name` table of Windows names in US English: each `(id, text)`.
+    fn name_table(names: &[(u16, &str)]) -> Vec<u8> {
+        let mut head = vec![0, 0];
+        head.extend((names.len() as u16).to_be_bytes());
+        head.extend((6 + 12 * names.len() as u16).to_be_bytes());
+        let mut strings = Vec::new();
+        for (id, text) in names {
+            let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+            for v in [3u16, 1, 0x409, *id, bytes.len() as u16, strings.len() as u16] {
+                head.extend(v.to_be_bytes());
+            }
+            strings.extend(bytes);
+        }
+        head.extend(strings);
+        head
+    }
+
+    #[test]
+    fn a_narrow_face_is_found_by_its_full_family_name_as_well_as_its_typographic_one() {
+        // Windows' Arial Narrow: typographic family Arial, style Narrow; its family of old, Arial Narrow.
+        let narrow = name_table(&[(1, "Arial Narrow"), (2, "Regular"), (16, "Arial"), (17, "Narrow")]);
+        assert_eq!(family_names(&narrow), Some(("Arial".to_string(), Some("Arial Narrow".to_string()))));
+        // Arial itself has one name for both.
+        let arial = name_table(&[(1, "Arial"), (2, "Regular")]);
+        assert_eq!(family_names(&arial), Some(("Arial".to_string(), None)));
+        // Bold Narrow's family of old is Arial Narrow too, its style Bold.
+        let bold = name_table(&[(1, "Arial Narrow"), (2, "Bold"), (16, "Arial"), (17, "Narrow Bold")]);
+        assert_eq!(family_names(&bold).and_then(|n| n.1).as_deref(), Some("Arial Narrow"));
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.ttf"), crate::text::PLEX_SANS).unwrap();
+        let face = scan(&[dir.path().to_path_buf()]).families.remove("ibm plex sans").unwrap().remove(0);
+        let mut index = Index::default();
+        index.add(SystemFace { family: "Arial".into(), width: 3, index: 4, ..face.clone() }, Some("Arial Narrow".into()));
+        index.add(SystemFace { family: "Arial".into(), index: 0, ..face }, None);
+        let found = index.family("ARIAL NARROW").unwrap();
+        assert_eq!((found.len(), found[0].index, found[0].family.as_str()), (1, 4, "Arial Narrow"), "named as the user names it");
+        assert_eq!(index.family("Arial").unwrap().len(), 2, "Arial keeps every face of its family");
+        assert!(index.names().contains(&"Arial Narrow".to_string()), "listed for text types to name");
+        assert!(matches!(crate::text::resolve_in(&index, "Arial Narrow", false, false).source, crate::text::Source::File { index: 4, .. }));
     }
 
     #[test]
