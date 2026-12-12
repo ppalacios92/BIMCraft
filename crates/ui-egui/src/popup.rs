@@ -10,6 +10,24 @@ use egui::{
 use crate::lang::t;
 use crate::style::{dialog_row, pal};
 
+/// The common checklist actions. Callers apply the chosen value to their items or command draft.
+/// An empty or read-only list keeps both actions visible but disabled.
+pub(crate) fn selection_buttons(ui: &mut Ui, enabled: bool) -> Option<bool> {
+    let mut selected = None;
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(enabled, egui::Button::new(t("Select All"))).clicked() {
+            selected = Some(true);
+        }
+        if ui.add_enabled(enabled, egui::Button::new(t("Select None"))).clicked() {
+            selected = Some(false);
+        }
+    });
+    if selected.is_some() {
+        ui.ctx().request_repaint();
+    }
+    selected
+}
+
 const TITLE_HEIGHT: f32 = 30.0;
 const FRAME_MARGIN: f32 = 24.0;
 /// Where a dialog leaves its own minimum height for its `body`, under its content's id.
