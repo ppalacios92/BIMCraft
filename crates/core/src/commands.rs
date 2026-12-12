@@ -917,7 +917,7 @@ pub static ALL: &[Command] = &[
         "room",
         ui_msg!("Room"),
         &["RM"],
-        "{point: [x,y], level?, type?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
+        "{point: [x,y], level?, type?, name?, number?, text_type?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
          room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
          height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
          keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
@@ -927,7 +927,8 @@ pub static ALL: &[Command] = &[
          times that height. \
          `frozen` (a yes or no; also `modify {id, frozen}`) keeps the boundary the room has now: it keeps its size whatever \
          the walls do, and the walls are never searched for it again, which saves time in a project of many rooms. Unfrozen, \
-         it follows the walls again. Only an enclosed room can be frozen",
+         it follows the walls again. Only an enclosed room can be frozen. `text_type` names the project text type for its \
+         name, number and area on the plan; omitted, the built-in lettering",
         room,
     )
     .menu("Architecture > Room"),
@@ -1894,7 +1895,8 @@ pub static ALL: &[Command] = &[
          `text_color`. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
          `rename` renames it, its sections following; `delete` takes it away while none is of it. Without `name`, it \
          lists every type and the system's fonts. Under a built-in technical standard its section types are read-only: \
-         `custom_standard` makes a copy",
+         `custom_standard` makes a copy. Optional `text_type` names a project text type for the built-in heading and its \
+         sheet reference, replacing its inline lettering settings; null restores the legacy lettering",
         section_type,
     ),
     edit(
@@ -1908,7 +1910,8 @@ pub static ALL: &[Command] = &[
          Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and `text_color`. A new one starts as \
          `like` says, else as the default. A project starts with `Elevation Head`. `rename` renames it, its elevations \
          following; `delete` takes it away while none is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical standard its elevation types are read-only: \
-         `custom_standard` makes a copy",
+         `custom_standard` makes a copy. Optional `text_type` names a project text type for the built-in heading, replacing \
+         its inline lettering settings; null restores the legacy lettering",
         elevation_type,
     ),
     edit(
@@ -1925,12 +1928,13 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, text_type?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
-         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan",
+         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `text_type` names a project text type \
+         for the label's font, paper size, style and colour; omitted, the built-in stroke lettering",
         tag,
     ),
     edit(
@@ -16346,6 +16350,7 @@ fn room(s: &mut Session, p: &Value) -> R {
         })),
     };
     let mut r = Room::new(level, point, name, number.clone());
+    r.text_type = name_param(c, p, "text_type")?;
     r.type_name = type_param(c, p, m, "room")?;
     if !m.types.room.contains_key(&r.type_name) {
         let names: Vec<&str> = m.types.room.keys().map(String::as_str).collect();
@@ -16877,6 +16882,11 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
     let m = &s.model;
+    let text_type = name_param(c, p, "text_type")?;
+    // Refuse an unknown name before a bulk tag operation clones it for every host.
+    if text_type.as_ref().is_some_and(|name| !m.text_types.contains_key(name)) {
+        return Err(bad(c, "`text_type` must name a text type in the project; `text_type` lists them"));
+    }
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
     let label = string(c, p, "label")?.filter(|l| !l.trim().is_empty());
@@ -16924,6 +16934,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             offset: offset.unwrap_or_else(|| m.tag_offset(host)),
             leader,
             label: label.clone(),
+            text_type: text_type.clone(),
         })
         .collect();
     let m = s.model_mut();
