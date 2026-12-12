@@ -223,6 +223,21 @@ const GAP: f64 = 10.0;
 /// Room under a view for its name, rule and scale, mm. Schedules have their title inside the table.
 const UNDER: f64 = 15.0;
 
+/// A view's title laid out in the project's view title ([`crate::view_title`]): its name and its scale line, mm; none
+/// where the project has none, or lacks a text type it names.
+fn title_layouts(m: &Model, name: &str, scale: f64) -> Option<(crate::text::Layout, crate::text::Layout)> {
+    let v = m.view_title.as_ref()?;
+    let lay = |t: &str, text: &str| {
+        let t = m.text_types.get(t)?;
+        Some(crate::text::layout(t, text, &crate::text::styles(t, text, false, &[])))
+    };
+    let scale = format!("{}{}", v.scale_prefix, m.units.scale(scale));
+    Some((lay(&v.name, name)?, lay(v.scale_type(), &scale)?))
+}
+
+/// The gap between a view and its title, and between the title's name and its scale, mm.
+const TITLE_GAP: f64 = 2.0;
+
 fn viewport_title(m: &Model, view: impl Key, detail_number: Option<u64>) -> Cow<'_, str> {
     let name = m.view_name(view).unwrap_or_default();
     detail_number.map_or(Cow::Borrowed(name), |n| Cow::Owned(format!("{n} {name}")))
@@ -240,6 +255,10 @@ fn footprint(m: &Model, view: impl Key, scale: f64, angle: f64, detail_number: O
         return Some([-across, -up, across, up]);
     }
     let name = viewport_title(m, view, detail_number);
+    if let Some((n, sc)) = title_layouts(m, &name, scale) {
+        let under = (TITLE_GAP * 2.0 + n.height + sc.height).max(UNDER);
+        return Some([-across, -up - under, across.max(-across + ROOM + n.width.max(sc.width)), up]);
+    }
     // Lettering uppercases the name while drawing it (a character may expand to more than one).
     let name_width = f64::from(font::width(&name.to_uppercase(), (3.0 * DENSITY) as f32)) / DENSITY;
     let rule = f64::from(font::width(&name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
@@ -829,6 +848,17 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             let (across, up) = (w_mm / 2.0 * cos + h_mm / 2.0 * sin, w_mm / 2.0 * sin + h_mm / 2.0 * cos);
             (vp.at.0 - across + ROOM, vp.at.1 - up)
         };
+        if let Some((n, sc)) = title_layouts(m, &name, vp.scale) {
+            let (nt, st) = m.view_title.as_ref().map(|v| (v.name.clone(), v.scale_type().to_string())).unwrap_or_default();
+            let color = |t: &str| m.text_types.get(t).map_or(INK, |t| crate::render::Rgb(t.color[0], t.color[1], t.color[2]));
+            let top = y - TITLE_GAP;
+            let frame = crate::render::frame_at(&d, P2(x, top), 0.0);
+            crate::render::lettering(&mut d, &n, frame, color(&nt));
+            let below = top - n.height - TITLE_GAP;
+            let frame = crate::render::frame_at(&d, P2(x, below), 0.0);
+            crate::render::lettering(&mut d, &sc, frame, color(&st));
+            continue;
+        }
         left(&mut d, &name, P2(x, y - 5.0), 3.0);
         let line = f64::from(font::width(&name, (3.0 * DENSITY) as f32)) / DENSITY + 10.0;
         d.line(&[P2(x, y - 8.0), P2(x + line, y - 8.0)], Pen::MEDIUM, INK, false);
