@@ -8700,3 +8700,45 @@ fn the_3d_memory_note_in_three_looks() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("heavy-{name}.png"))).unwrap();
     }
 }
+
+#[test]
+fn the_browser_files_views_sheets_and_schedules_under_their_group() {
+    let mut h = app(&format!(
+        "{BOX}\n\
+         parameter {{\"name\": \"Group\", \"kind\": \"text\", \"categories\": [\"planview\", \"section\", \"view3d\", \"sheet\", \"schedule\"]}}\n\
+         sheet {{\"number\": \"EST-B-002\", \"name\": \"COLUMNAS\", \"size\": \"ISO A0\"}}\n\
+         @cut = section {{\"start\": [0, -1000], \"end\": [8000, -1000], \"name\": \"CORTE A\"}}\n\
+         section {{\"start\": [0, 7000], \"end\": [8000, 7000], \"name\": \"CORTE B\"}}\n\
+         @ho = schedule {{\"name\": \"HO.03 COLUMNAS\", \"category\": \"structuralcolumns\"}}\n\
+         modify {{\"id\": \"@cut\", \"params\": {{\"Group\": \"B - 02. COLUMNAS\"}}}}\n\
+         modify {{\"id\": \"@ho\", \"params\": {{\"Group\": \"B - 02. COLUMNAS\"}}}}"
+    ));
+    let sheet = find(&h, |e| matches!(e, Element::Sheet(s) if s.number == "EST-B-002"));
+    h.state_mut().session.execute("modify", &serde_json::json!({"id": sheet, "params": {"Group": "B - 02. COLUMNAS"}})).unwrap();
+    assert!(h.query_by_label("B - 02. COLUMNAS").is_none(), "listed by kind until the project groups it");
+    h.state_mut()
+        .session
+        .execute(
+            "browser_organization",
+            &serde_json::json!({"views": {"group_by": ["Group"]}, "sheets": {"group_by": ["Group"]}, "schedules": {"group_by": ["Group"]}}),
+        )
+        .unwrap();
+    h.run();
+    let tree = h.state().browser_outline();
+    // Whether some folder named `group` (one in each tree) holds `leaf`.
+    let under = |group: &str, leaf: &str| {
+        tree.iter()
+            .enumerate()
+            .filter(|(_, (depth, l))| l == group && *depth > 0)
+            .any(|(at, (depth, _))| tree[at + 1..].iter().take_while(|(d, _)| d > depth).any(|(_, l)| l == leaf))
+    };
+    assert!(under("B - 02. COLUMNAS", "CORTE A"), "{tree:?}");
+    assert!(under("B - 02. COLUMNAS", "HO.03 COLUMNAS"), "{tree:?}");
+    assert!(under("B - 02. COLUMNAS", "EST-B-002 - COLUMNAS"), "{tree:?}");
+    assert!(under(bimcraft_core::browser::NO_VALUE, "CORTE B"), "a view with no group: {tree:?}");
+    // Inside a group, views keep their kind's folder.
+    assert!(under("B - 02. COLUMNAS", "Sections (Building Section)"), "{tree:?}");
+    // A grouped row opens as before.
+    browse(&mut h, "CORTE A");
+    assert!(matches!(h.state().sheet, Sheet::Section(_)));
+}
