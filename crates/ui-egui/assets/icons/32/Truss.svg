@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Truss</title>
+<g transform="translate(0.24 0.24) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 18 12 6l10 12z" fill="#f4f4f2"/>
+<path d="M7 18v-6 M12 18V6 M17 18v-6 M7 12l5 6 M17 12l-5 6" fill="none"/>
+<path d="M2 18h20" fill="none" stroke-width="1.6"/>
+</g>
+</g>
+</svg>
