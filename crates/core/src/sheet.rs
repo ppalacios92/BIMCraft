@@ -533,25 +533,64 @@ fn title_block(d: &mut Drawing, m: &Model, id: impl Key, paper: P2, views: &[&Vi
 }
 
 /// A schedule's table: its headings; its rows' cells as shown, its totals' last; each column's
-/// width, px; and whether it has totals.
+/// width, px; whether it has totals; and, styled, the text types it letters in and its rows' heights.
 struct Table {
     headings: Vec<String>,
     rows: Vec<Vec<String>>,
     widths: Vec<f32>,
     totals: bool,
+    lettering: Lettering,
+}
+
+/// How a table is lettered: our own lettering at fixed sizes, or a schedule's style ([`schedule::Style`]).
+enum Lettering {
+    Own,
+    Styled(Styled),
+}
+
+/// A style's text types and fill, and the heights of its title's row, its headings' and each other row, px.
+struct Styled {
+    title: crate::text::TextType,
+    headings: crate::text::TextType,
+    body: crate::text::TextType,
+    fill: Option<[u8; 3]>,
+    title_row: f32,
+    heading_row: f32,
+    row: f32,
+}
+
+/// A styled row is twice as high as its text, and its text this far from a column's rule, mm.
+const STYLED_ROW: f64 = 2.0;
+const STYLED_PAD: f64 = 1.5;
+
+/// Schedule `sc`'s style with the text types it names, none where it has none or `m` lacks one.
+fn styled(m: &Model, sc: &Schedule) -> Option<Styled> {
+    let st = sc.style.as_ref()?;
+    let ty = |n: &str| m.text_types.get(n).cloned();
+    let (title, headings, body) = (ty(&st.title)?, ty(&st.headings)?, ty(&st.body)?);
+    let px = |size: f64| (size * STYLED_ROW * DENSITY) as f32;
+    Some(Styled { title_row: px(title.size), heading_row: px(headings.size), row: px(body.size), title, headings, body, fill: st.fill })
+}
+
+/// `text` laid out in text type `t`, mm.
+fn laid(t: &crate::text::TextType, text: &str) -> crate::text::Layout {
+    crate::text::layout(t, text, &crate::text::styles(t, text, false, &[]))
 }
 
 fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
     let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None };
     let kept = schedule::table_kept(m, view, sc).ok();
     let t = kept.as_deref().unwrap_or(&empty);
-    let said = |c: &schedule::Column, v: &serde_json::Value| {
+    // Each column's field, where it has one: its width and whether its unit goes in its heading.
+    let fields = schedule::shown_fields(sc);
+    let unit_above = |i: usize| fields.get(i).is_some_and(|f| f.unit_in_heading);
+    let said = |i: usize, c: &schedule::Column, v: &serde_json::Value| {
         let s = schedule::shown_style(
             schedule::Show {
                 units: m.units,
                 display: &m.display,
                 decimals: m.decimals,
-                show_units: true,
+                show_units: !unit_above(i),
                 signs: m.signs.clone(),
                 rounding: m.rounding,
             },
@@ -560,9 +599,12 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
         );
         if v.is_boolean() { m.language.word(&s).to_string() } else { s }
     };
-    let mut rows: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().zip(&t.columns).map(|(v, c)| said(c, v)).collect()).collect();
+    let row_of = |cells: &Vec<serde_json::Value>| -> Vec<String> {
+        cells.iter().zip(&t.columns).enumerate().map(|(i, (v, c))| said(i, c, v)).collect()
+    };
+    let mut rows: Vec<Vec<String>> = t.rows.iter().map(row_of).collect();
     if let Some(totals) = &t.totals {
-        let mut row: Vec<String> = totals.iter().zip(&t.columns).map(|(v, c)| said(c, v)).collect();
+        let mut row = row_of(totals);
         if let Some(first) = row.first_mut().filter(|f| f.is_empty()) {
             *first = m.language.word("Total").to_string();
         }
@@ -571,31 +613,51 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
     let headings: Vec<String> = t
         .columns
         .iter()
-        .map(|c| {
-            schedule::heading_shown(
-                m.units,
-                &m.display,
-                true,
-                &schedule::Column { heading: m.language.word(&c.heading).to_string(), kind: c.kind },
-            )
+        .enumerate()
+        .map(|(i, c)| {
+            let column = schedule::Column { heading: m.language.word(&c.heading).to_string(), kind: c.kind };
+            match c.kind {
+                // A length's unit, said once above bare numbers: the project's (mm, cm or m); feet and inches say their own.
+                schedule::Kind::Length if unit_above(i) && !m.units.imperial() => format!("{} ({})", column.heading, m.units.name()),
+                _ => schedule::heading_shown(m.units, &m.display, !unit_above(i), &column),
+            }
         })
         .collect();
+    let lettering = styled(m, sc).map_or(Lettering::Own, Lettering::Styled);
+    // How wide a text is in a column, px, with the room either side of it.
+    let wide = |text: &str, heading: bool| match &lettering {
+        Lettering::Own => font::width(text, CELL_TEXT) + 2.0 * PAD,
+        Lettering::Styled(st) => {
+            let t = if heading { &st.headings } else { &st.body };
+            ((laid(t, text).width + 2.0 * STYLED_PAD) * DENSITY) as f32
+        }
+    };
     let widths = (0..headings.len())
-        .map(|i| {
-            let widest = headings.get(i).map_or(0.0, |c| font::width(c, CELL_TEXT));
-            rows.iter().filter_map(|r| r.get(i)).map(|c| font::width(c, CELL_TEXT)).fold(widest, f32::max) + 2.0 * PAD
+        .map(|i| match fields.get(i).and_then(|f| f.width) {
+            Some(mm) => (mm * DENSITY) as f32,
+            None => {
+                let widest = headings.get(i).map_or(0.0, |c| wide(c, true));
+                rows.iter().filter_map(|r| r.get(i)).map(|c| wide(c, false)).fold(widest, f32::max)
+            }
         })
         .collect();
-    Table { headings, rows, widths, totals: t.totals.is_some() }
+    Table { headings, rows, widths, totals: t.totals.is_some(), lettering }
 }
 
 fn table_size(name: &str, t: &Table) -> (u32, u32) {
-    let width = t.widths.iter().sum::<f32>().max(2.0 * PAD + font::width(name, TITLE_TEXT));
-    (width.ceil() as u32, (TITLE_ROW + ROW * (t.rows.len() + 1) as f32).ceil() as u32)
+    let (title, title_row, heading_row, row) = match &t.lettering {
+        Lettering::Own => (2.0 * PAD + font::width(name, TITLE_TEXT), TITLE_ROW, ROW, ROW),
+        Lettering::Styled(st) => {
+            (((laid(&st.title, name).width + 2.0 * STYLED_PAD) * DENSITY) as f32, st.title_row, st.heading_row, st.row)
+        }
+    };
+    let width = t.widths.iter().sum::<f32>().max(title);
+    (width.ceil() as u32, (title_row + heading_row + row * t.rows.len() as f32).ceil() as u32)
 }
 
 /// Schedule `sc` as a ruled table from its top left corner at `(x, y)` px: its title, then its
-/// headings and its rows, a column each, its totals under a heavier rule.
+/// headings and its rows, a column each, its totals under a heavier rule. Styled, its title's row
+/// filled and each text lettered in its text type; else in our own lettering.
 fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, (x, y): (f32, f32)) {
     let t = table_of(m, view, sc);
     let (w, h) = table_size(&sc.name, &t);
@@ -604,21 +666,50 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, (x, y): (f
     let rule = |d: &mut Drawing, a: (f32, f32), b: (f32, f32), pen: Pen| {
         d.stroke(vec![a, b], pen, INK, None, false);
     };
+    let (title_row, heading_row, row_h) = match &t.lettering {
+        Lettering::Own => (TITLE_ROW, ROW, ROW),
+        Lettering::Styled(st) => (st.title_row, st.heading_row, st.row),
+    };
+    if let Lettering::Styled(Styled { fill: Some(c), .. }) = &t.lettering {
+        d.push(Prim::Fill {
+            rings: vec![vec![(x, y), (x + w, y), (x + w, y + title_row), (x, y + title_row)]],
+            color: Rgb(c[0], c[1], c[2]),
+        });
+    }
     d.stroke(vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)], Pen::HEAVY, INK, None, true);
-    d.text(&sc.name, (x + w / 2.0, y + TITLE_ROW / 2.0), TITLE_TEXT, INK);
-    let top = y + TITLE_ROW;
+    // A text in a text type, its middle at `centre` across when `centred`, else `left` from its left; down the row's middle.
+    let letter = |d: &mut Drawing, ty: &crate::text::TextType, text: &str, (at, middle): (f32, f32), centred: bool| {
+        let l = laid(ty, text);
+        let P2(mx, my) = d.view.mm((at, middle));
+        let left = if centred { mx - l.width / 2.0 } else { mx };
+        let frame = render::frame_at(d, P2(left, my + l.height / 2.0), 0.0);
+        render::lettering(d, &l, frame, Rgb(ty.color[0], ty.color[1], ty.color[2]));
+    };
+    match &t.lettering {
+        Lettering::Own => d.text(&sc.name, (x + w / 2.0, y + title_row / 2.0), TITLE_TEXT, INK),
+        Lettering::Styled(st) => letter(d, &st.title, &sc.name, (x + w / 2.0, y + title_row / 2.0), true),
+    }
+    let top = y + title_row;
     rule(d, (x, top), (x + w, top), Pen::PROJECTION);
     let last = t.rows.len();
+    let mut row = top;
     for (i, cells) in std::iter::once(&t.headings).chain(&t.rows).enumerate() {
-        let row = top + ROW * i as f32;
+        let height = if i == 0 { heading_row } else { row_h };
         if i > 0 {
             rule(d, (x, row), (x + w, row), if i == 1 || (t.totals && i == last) { Pen::MEDIUM } else { Pen::FINE });
         }
         let mut left = x;
         for (text, width) in cells.iter().zip(&t.widths) {
-            d.text(text, (left + PAD + font::width(text, CELL_TEXT) / 2.0, row + ROW / 2.0), CELL_TEXT, INK);
+            match &t.lettering {
+                Lettering::Own => d.text(text, (left + PAD + font::width(text, CELL_TEXT) / 2.0, row + height / 2.0), CELL_TEXT, INK),
+                Lettering::Styled(st) => {
+                    let ty = if i == 0 { &st.headings } else { &st.body };
+                    letter(d, ty, text, (left + (STYLED_PAD * DENSITY) as f32, row + height / 2.0), false);
+                }
+            }
             left += width;
         }
+        row += height;
     }
     let mut left = x;
     for width in t.widths.iter().take(t.widths.len().saturating_sub(1)) {

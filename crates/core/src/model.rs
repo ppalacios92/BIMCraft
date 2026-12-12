@@ -2087,6 +2087,9 @@ pub struct Schedule {
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeoff: Option<crate::takeoff::Takeoff>,
+    /// How it is lettered on a sheet ([`crate::schedule::Style`]); our own lettering where none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::schedule::Style>,
 }
 
 impl Schedule {

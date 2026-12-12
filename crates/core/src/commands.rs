@@ -3846,8 +3846,13 @@ pub static ALL: &[Command] = &[
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, total?}; with a formula, a calculated field worked out from the row's other \
-         fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); `total` sums it in a totals row. \
+         number|length|area|yesno, heading?, total?, width?, hidden?, unit_in_heading?}; with a formula, a calculated field worked \
+         out from the row's other fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); `total` sums it in \
+         a totals row; `width` is its column's width on a sheet, mm on paper (2 to 1000; none, as wide as its text); `hidden` \
+         gives it no column while it still sorts, groups and filters; `unit_in_heading` (a length, an area or a volume) says its \
+         unit once in its heading on a sheet, `Volume (m³)`, and leaves the cells bare numbers. `style`: {title, headings, body, \
+         fill?} the text types its title, headings and rows are lettered in on a sheet (their font, size, weight and colour) and \
+         the colour behind its title (\"#rrggbb\" or [r, g, b]); null, our own lettering. \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no). `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
@@ -7532,7 +7537,38 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         (sc.categories, changed) = (given.iter().map(|k| category(k)).collect(), true);
     }
     if let Some(v) = named("fields", "name")? {
+        // A column's width, hidden and unit in its heading said wrong is named, as serde's message wouldn't.
+        for f in v.as_array().into_iter().flatten() {
+            let who = f.get("name").and_then(Value::as_str).unwrap_or("?");
+            if f.get("width").is_some_and(|w| !w.is_null() && !w.is_number()) {
+                return Err(bad(c, format!("field `{who}`: `width` is mm on paper, a number, not {}", f["width"])));
+            }
+            for key in ["hidden", "unit_in_heading"] {
+                if f.get(key).is_some_and(|b| !b.is_null() && !b.is_boolean()) {
+                    return Err(bad(c, format!("field `{who}`: `{key}` is true or false, not {}", f[key])));
+                }
+            }
+        }
         (sc.fields, changed) = (read("fields", v)?, true);
+    }
+    // How it is lettered on a sheet: `{title, headings, body, fill?}`, or null for our own lettering.
+    if let Some(v) = p.get("style") {
+        let style = if v.is_null() {
+            None
+        } else {
+            let mut v = v.clone();
+            let o = v
+                .as_object_mut()
+                .ok_or_else(|| bad(c, format!("`style` is {{title, headings, body, fill?}} or null, not {}", p["style"])))?;
+            if let Some(f) = o.get("fill").filter(|f| !f.is_null()).cloned() {
+                let rgb = colour(&f).ok_or_else(|| bad(c, format!("`fill` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {f}")))?;
+                o.insert("fill".into(), json!(rgb));
+            }
+            Some(read::<schedule::Style>("style", v)?)
+        };
+        if style != sc.style {
+            (sc.style, changed) = (style, true);
+        }
     }
     if let Some(v) = named("filters", "field")? {
         (sc.filters, changed) = (read("filters", v)?, true);
