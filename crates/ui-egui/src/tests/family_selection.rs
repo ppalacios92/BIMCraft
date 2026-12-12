@@ -57,7 +57,7 @@ fn manage(h: &mut Harness<BimApp>) {
 
 /// Whether the Filter dialog is open.
 fn filtering(h: &Harness<BimApp>) -> bool {
-    h.query_by_label("Check All").is_some()
+    h.query_by_label("Select All").is_some()
 }
 
 #[test]
@@ -91,19 +91,19 @@ fn filter_counts_the_selection_by_kind_and_keeps_the_kinds_checked() {
         set(vec![Picked::Line(g(LINE)), Picked::Dimension(g(DIM)), Picked::Symbol(0)]),
         "OK keeps what is checked selected"
     );
-    // The command opens it too; Check None and Cancel leave the selection as it was.
+    // The command opens it too; Select None and Cancel leave the selection as it was.
     command(&mut h, "Filter Selection");
     assert!(filtering(&h), "Filter Selection");
     h.get_by_label("Total selected items: 3");
-    press(&mut h, "Check None");
+    press(&mut h, "Select None");
     h.get_by_label("Total selected items: 0");
     press(&mut h, "Cancel");
     assert!(!filtering(&h));
     assert_eq!(selected(&h).len(), 3, "Cancel keeps the selection");
-    // Check None, Check All, one cleared: OK keeps the others.
+    // Select None, Select All, one cleared: OK keeps the others.
     command(&mut h, "Filter Selection");
-    press(&mut h, "Check None");
-    press(&mut h, "Check All");
+    press(&mut h, "Select None");
+    press(&mut h, "Select All");
     h.get_by_label("Total selected items: 3");
     pick(&mut h, Role::CheckBox, "Symbols");
     press(&mut h, "OK");
@@ -113,7 +113,7 @@ fn filter_counts_the_selection_by_kind_and_keeps_the_kinds_checked() {
     press(&mut h, "Filter Selection");
     assert!(filtering(&h), "the status bar's funnel");
     h.get_by_label("Total selected items: 2");
-    press(&mut h, "Check None");
+    press(&mut h, "Select None");
     press(&mut h, "OK");
     assert!(selected(&h).is_empty(), "nothing checked, nothing kept");
     assert_eq!(project(&h), before, "nothing of it reaches the project");
