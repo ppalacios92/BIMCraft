@@ -494,6 +494,11 @@ Styles hold `foreground` and `background` as optional `{pattern: name | null, co
 cuts and regions draw the layers with the same bounded pattern renderer as filled region types; the pattern's drafting/model
 target sets its scale. Pattern references follow library renames, save as GUIDs, and prevent deletion while used by a view or
 template. The 3D renderer continues to use the solid `fill` colour for shading; it does not draw hatch patterns.
+In a plan, a floor seen below the cut plane (a slab, a mat, any floor down to the view depth) is filled in its projection
+style's `fill` colour, where its category, a filter or the element gives one (`Look::projection_fill`, the same precedence as
+a cut wall's fill): one solid fill of its slabs less the shafts and the holes on its top, under its projection patterns, its
+lines and everything cut, and under a room's colour (`solid_fills_under`); halftone lightens it, `no_fill` omits it. Without a
+projection `fill` the floor stays an outline, as before.
 
 Set `no_fill: true` in a `cut` or `projection` style to omit its solid and patterned model surface paint in plans and
 reflected ceiling plans, without hiding outlines, opening jambs or symbols; it also omits compound-layer interface lines,

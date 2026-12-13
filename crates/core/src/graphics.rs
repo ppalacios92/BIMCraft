@@ -1672,6 +1672,16 @@ impl Look {
         self.over(id).is_some_and(|o| o.projection.fill.is_some())
     }
 
+    /// The colour a plan fills element `id`'s surface seen below its cut with, where the view gives its projection one (by its
+    /// category, a filter or the element), and doesn't turn its fill off; as given, for [`Look::dress`] lightens it in halftone.
+    pub(crate) fn projection_fill(&self, id: Id) -> Option<Rgb> {
+        let o = self.over(id)?;
+        if o.projection.no_fill == Some(true) {
+            return None;
+        }
+        o.projection.fill.map(|[r, g, b]| Rgb(r, g, b))
+    }
+
     /// The colour of the edges of element `id`'s surfaces in a 3D view, and of what a section sees
     /// beyond its line: `base` unless a projection's line colour says otherwise, lighter in halftone.
     pub fn edge(&self, id: Id, base: Rgb) -> Rgb {

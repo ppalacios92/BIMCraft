@@ -5157,6 +5157,15 @@ pub(crate) fn plan_raw(
         // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
         let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Top);
         if !look.no_fill(id, false) {
+            // Its projection fill, where the view gives one: solid, under its patterns and all else (`solid_fills_under`),
+            // its pieces in one fill so no seam shows between them.
+            if let Some(color) = look.projection_fill(id) {
+                let pieces: Vec<Vec<P2>> =
+                    m.floor_slabs(f).into_iter().flat_map(|(face, rise)| less_holes(m.less_shafts(&face, rise).0, &cut_by)).collect();
+                let part = std::mem::replace(&mut d.part, Part::Pattern);
+                d.fill(&pieces, color);
+                d.part = part;
+            }
             for (face, rise) in m.floor_slabs(f) {
                 for piece in less_holes(m.less_shafts(&face, rise).0, &cut_by) {
                     let replaced = override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (f.pattern_origin, f.pattern_angle));
