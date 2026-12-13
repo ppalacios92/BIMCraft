@@ -966,6 +966,14 @@ impl BimApp {
     fn palette_menu(&mut self, ui: &mut Ui, own: Palette) {
         ui.set_min_width(200.0);
         ui.label(RichText::new(t("Palettes")).strong());
+        if let Some(on) = crate::popup::selection_buttons(ui, true) {
+            for p in Palette::switchable() {
+                self.show_palette(p, on);
+            }
+            if !on {
+                Popup::close_id(ui.ctx(), palette_menu_id(own));
+            }
+        }
         ui.indent("dock-palette-menu-rows", |ui| {
             for p in Palette::switchable() {
                 let mut on = self.docking.shown(p);

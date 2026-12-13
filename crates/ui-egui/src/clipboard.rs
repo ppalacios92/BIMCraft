@@ -268,6 +268,11 @@ impl BimApp {
                 Some(Command::Copy) => self.copy_to_clipboard(ui.ctx(), false),
                 None => {}
             }
+            // Match Type Properties (MA), last: the first element's type given to the ones picked after it.
+            let tip = msg!("Match Type Properties (MA): the first selected element's type given to the others selected");
+            if crate::big_button(ui, crate::icons::Icon::TypeProperties, msg!("Match Type Properties"), false, tip).clicked() {
+                self.match_properties();
+            }
         });
     }
 
@@ -593,6 +598,9 @@ impl BimApp {
                 ui.label(t(if d.views { msg!("Paste into these views:") } else { msg!("Paste onto these levels:") }));
                 if d.offered.is_empty() {
                     ui.label(RichText::new(t(msg!("None of this project's views is like the one they were copied from."))).weak());
+                }
+                if let Some(on) = crate::popup::selection_buttons(ui, !d.offered.is_empty()) {
+                    d.picked = if on { d.offered.iter().map(|(id, _)| *id).collect() } else { Default::default() };
                 }
                 ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     for (id, name) in &d.offered {

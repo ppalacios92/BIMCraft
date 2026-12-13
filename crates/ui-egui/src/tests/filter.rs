@@ -50,7 +50,7 @@ fn check_none_then_cancel_keeps_the_selection() {
     let (mut h, walls, door) = house();
     h.state_mut().open_filter();
     h.run();
-    press(&mut h, "Check None");
+    press(&mut h, "Select None");
     h.get_by_label("Total selected items: 0");
     press(&mut h, "Cancel");
     assert!(h.state().selection_filter.is_none());

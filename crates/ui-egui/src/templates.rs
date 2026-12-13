@@ -557,6 +557,15 @@ fn settings(ui: &mut Ui, d: &mut TemplatesDialog, m: &Model) -> Option<Ask> {
     let groups = tpl.kind.map_or_else(|| Group::ALL.to_vec(), ViewKind::groups);
     let mut ask = None;
     let mut now = tpl.clone();
+    if let Some(on) = crate::popup::selection_buttons(ui, !groups.is_empty()) {
+        for g in &groups {
+            if on {
+                now.controls.insert(*g);
+            } else {
+                now.controls.remove(g);
+            }
+        }
+    }
     Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let width = ui.available_width();

@@ -141,10 +141,12 @@ fn what_is_unchecked_in_purge_unused_stays_in_the_project() {
     assert_eq!(count(&h), Some(format!("Purge {n}")));
     tick_spare(&mut h);
     assert_eq!(count(&h), Some(format!("Purge {}", n - 1)), "one fewer to take out");
-    // Check None leaves nothing to purge; Check All checks them again.
-    press(&mut h, "Check None");
+    // The entry list's bulk actions leave the purge kinds as they are.
+    h.get_all_by_label("Select None").last().unwrap().click();
+    h.run();
     assert!(purge_button(&h).is_some_and(|b| b.accesskit_node().is_disabled()));
-    press(&mut h, "Check All");
+    h.get_all_by_label("Select All").last().unwrap().click();
+    h.run();
     assert_eq!(count(&h), Some(format!("Purge {n}")));
     tick_spare(&mut h);
     purge_button(&h).expect("a Purge button").click_accesskit();

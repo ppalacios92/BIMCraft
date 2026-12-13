@@ -266,6 +266,9 @@ pub fn heading_text(template: Option<&str>, values: &BTreeMap<&str, String>, def
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SectionType {
+    /// A project text type for the built-in label and sheet reference; none preserves legacy lettering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
     #[serde(default)]
     pub start_marker: SectionMarker,
     #[serde(default)]
@@ -299,6 +302,7 @@ pub struct SectionType {
 impl Default for SectionType {
     fn default() -> SectionType {
         SectionType {
+            text_type: None,
             start_marker: SectionMarker::Flag,
             end_marker: SectionMarker::Tick,
             heading: Heading::default(),
@@ -359,6 +363,9 @@ impl ElevationLettering for SectionType {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ElevationType {
+    /// A project text type for the built-in label; none preserves legacy lettering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
     #[serde(default)]
     pub marker: ElevationMarker,
     #[serde(default)]
@@ -384,6 +391,7 @@ pub struct ElevationType {
 impl Default for ElevationType {
     fn default() -> ElevationType {
         ElevationType {
+            text_type: None,
             marker: ElevationMarker::CircleFlag,
             heading: Heading::default(),
             numbering: Numbering::default(),

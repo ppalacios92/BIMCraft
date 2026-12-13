@@ -1646,7 +1646,12 @@ impl crate::model::Element {
                     f(&Kind::Material, material);
                 }
             }
-            Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Room(x) => {
+                f(&Kind::Type(category), &mut x.type_name);
+                if let Some(name) = &mut x.text_type {
+                    f(&Kind::TextType, name);
+                }
+            }
             // A stair of no type names none.
             Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Ramp(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
@@ -1678,6 +1683,9 @@ impl crate::model::Element {
             // A framing member's material is the library's, as a run's type's is.
             Element::FramingMember(mb) if !mb.material.trim().is_empty() => f(&Kind::Material, &mut mb.material),
             Element::Tag(t) => {
+                if let Some(name) = &mut t.text_type {
+                    f(&Kind::TextType, name);
+                }
                 if let Some(label) = &mut t.label {
                     f(&Kind::Parameter, label);
                 }
@@ -1732,6 +1740,12 @@ impl crate::model::Element {
                 let mut fields: Vec<&mut String> =
                     sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
                 rules_refs(&mut fields, &mut sc.filters, f);
+                // The text types its style letters in.
+                if let Some(st) = &mut sc.style {
+                    for t in [&mut st.title, &mut st.headings, &mut st.body] {
+                        f(&Kind::TextType, t);
+                    }
+                }
             }
             _ => {}
         }
@@ -1859,6 +1873,9 @@ impl Model {
             }
         }
         for t in self.section_types.values_mut() {
+            if let Some(name) = &mut t.text_type {
+                f(&Kind::TextType, name);
+            }
             if let Some(h) = &mut t.heading.family {
                 f(&Kind::Family, &mut h.family);
             }
@@ -1867,6 +1884,9 @@ impl Model {
             }
         }
         for t in self.elevation_types.values_mut() {
+            if let Some(name) = &mut t.text_type {
+                f(&Kind::TextType, name);
+            }
             if let Some(h) = &mut t.heading.family {
                 f(&Kind::Family, &mut h.family);
             }
@@ -1951,6 +1971,14 @@ impl Model {
             rekey_names(&mut definition.section_types, &Kind::SectionType, f);
             rekey_names(&mut definition.elevation_types, &Kind::ElevationType, f);
             rekey_names(&mut definition.text_types, &Kind::TextType, f);
+            for name in definition
+                .section_types
+                .values_mut()
+                .filter_map(|t| t.text_type.as_mut())
+                .chain(definition.elevation_types.values_mut().filter_map(|t| t.text_type.as_mut()))
+            {
+                f(&Kind::TextType, name);
+            }
             rekey_names(&mut definition.annotation_families, &Kind::Family, f);
             for heading in definition
                 .section_types

@@ -65,6 +65,24 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+**A schedule on a sheet** (`sheet::table`) is drawn in our own lettering at fixed sizes, each column as wide as its widest
+text, unless the schedule has a `style` (`schedule::Style`, the `schedule` command's `style`: `{title, headings, body,
+fill?}`). Then its title, headings and rows are each lettered in a text type of the project (`text::layout` and
+`render::lettering`, the font, size, weight and colour the type says, as the view title is), each row twice as high as its
+text, and its title's row is filled with `fill` (a group's colour, white letters on it where the title's type is white).
+The text types are library references (`Element::lib_refs_mut`), held by GUID in a file and followed when one is renamed;
+`schedule::check` refuses a style naming one the project lacks, so one in use can't be deleted. Each field may add, on a
+sheet: `width`, its column's width in mm on paper (`MIN_WIDTH` to `MAX_WIDTH`), so a set of schedules comes out at one
+width; `unit_in_heading`, a length's, an area's or a volume's unit said once in its heading (`Volume (m³)`) and its cells
+bare numbers; and, anywhere, `hidden`: the field has no column in the table (`schedule::table` drops it last, so the
+command's reply, CSV, XLSX and the desktop's view lose it too) while it still sorts, groups and filters the rows. A schedule
+with every field hidden is refused. A schedule with none of these is drawn exactly as before, and a file from before them
+reads as it did (each is a serde default).
+
+A schedule sorted or grouped by `Level` lists the levels from the lowest up, as the project's levels stand, not by their
+names (`PISO 2` before `PISO 10`, `SUBSUELO 1` before `PLANTA BAJA`); a name that is no level's comes after every level.
+Phases sort the same way, in the project's order (`schedule::sorts_as`).
+
 ## The same numbers as Revit
 
 `crosscheck.rs` holds the numbers schedules show against Revit's ([tools/revit-crosscheck](../../tools/revit-crosscheck/README.md)):

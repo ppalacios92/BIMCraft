@@ -917,7 +917,7 @@ pub static ALL: &[Command] = &[
         "room",
         ui_msg!("Room"),
         &["RM"],
-        "{point: [x,y], level?, type?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
+        "{point: [x,y], level?, type?, name?, number?, text_type?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
          room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
          height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
          keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
@@ -927,7 +927,8 @@ pub static ALL: &[Command] = &[
          times that height. \
          `frozen` (a yes or no; also `modify {id, frozen}`) keeps the boundary the room has now: it keeps its size whatever \
          the walls do, and the walls are never searched for it again, which saves time in a project of many rooms. Unfrozen, \
-         it follows the walls again. Only an enclosed room can be frozen",
+         it follows the walls again. Only an enclosed room can be frozen. `text_type` names the project text type for its \
+         name, number and area on the plan; omitted, the built-in lettering",
         room,
     )
     .menu("Architecture > Room"),
@@ -1894,7 +1895,8 @@ pub static ALL: &[Command] = &[
          `text_color`. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
          `rename` renames it, its sections following; `delete` takes it away while none is of it. Without `name`, it \
          lists every type and the system's fonts. Under a built-in technical standard its section types are read-only: \
-         `custom_standard` makes a copy",
+         `custom_standard` makes a copy. Optional `text_type` names a project text type for the built-in heading and its \
+         sheet reference, replacing its inline lettering settings; null restores the legacy lettering",
         section_type,
     ),
     edit(
@@ -1908,7 +1910,8 @@ pub static ALL: &[Command] = &[
          Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and `text_color`. A new one starts as \
          `like` says, else as the default. A project starts with `Elevation Head`. `rename` renames it, its elevations \
          following; `delete` takes it away while none is of it. Without `name`, it lists every type and the system's fonts. Under a built-in technical standard its elevation types are read-only: \
-         `custom_standard` makes a copy",
+         `custom_standard` makes a copy. Optional `text_type` names a project text type for the built-in heading, replacing \
+         its inline lettering settings; null restores the legacy lettering",
         elevation_type,
     ),
     edit(
@@ -1925,12 +1928,13 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, text_type?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
-         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan",
+         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `text_type` names a project text type \
+         for the label's font, paper size, style and colour; omitted, the built-in stroke lettering",
         tag,
     ),
     edit(
@@ -3842,8 +3846,13 @@ pub static ALL: &[Command] = &[
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, total?}; with a formula, a calculated field worked out from the row's other \
-         fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); `total` sums it in a totals row. \
+         number|length|area|yesno, heading?, total?, width?, hidden?, unit_in_heading?}; with a formula, a calculated field worked \
+         out from the row's other fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); `total` sums it in \
+         a totals row; `width` is its column's width on a sheet, mm on paper (2 to 1000; none, as wide as its text); `hidden` \
+         gives it no column while it still sorts, groups and filters; `unit_in_heading` (a length, an area or a volume) says its \
+         unit once in its heading on a sheet, `Volume (m³)`, and leaves the cells bare numbers. `style`: {title, headings, body, \
+         fill?} the text types its title, headings and rows are lettered in on a sheet (their font, size, weight and colour) and \
+         the colour behind its title (\"#rrggbb\" or [r, g, b]); null, our own lettering. \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no). `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
@@ -3897,7 +3906,7 @@ pub static ALL: &[Command] = &[
          `no_fill: true` leaves model surfaces outline-only in plans and ceiling plans, independently for cut and projection; \
          false restores paint and null inherits. It does not affect sections or 3D. \
          Projection is what a plan sees below its cut plane, a section beyond its line and the annotation; cut is what the view \
-         cuts; `fill` is the cut's poché, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
+         cuts; `fill` is the cut's poché, a projection's the fill of a floor a plan sees below its cut, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
          projection's `color` is the colour of the edges (weight and dash draw lines, and those are vectors). Halftone draws it \
          halfway to the paper; transparency (percent) sees through it in a 3D view. `scan` is what a point cloud's points are \
          coloured by (Revit's Color Mode): {by: normal | elevation | intensity, low?, high?}, `normal` their own colours, \
@@ -4073,6 +4082,30 @@ pub static ALL: &[Command] = &[
         renovation,
     )
     .menu("Manage > Phasing"),
+    edit(
+        "browser_organization",
+        ui_msg!("Browser Organization"),
+        &[],
+        "{views?, sheets?, schedules?} how the Project Browser groups each tree: `{group_by: [parameter, …]}`, one to three of \
+         the project's parameters, the first the outer folder, each row filed under its values (`(none)` where it has none), \
+         or null to list that tree by kind again. A tree not given stays as it is. The parameters are made for views, sheets \
+         or schedules with `parameter` (categories planview, view3d, section, elevation, detail, sheet, schedule) and set on \
+         each with `modify {id, params}`. Replies with the whole organization",
+        browser_organization,
+    )
+    .menu("View > User Interface"),
+    edit(
+        "view_title",
+        ui_msg!("View Titles"),
+        &[],
+        "{name, scale?, scale_prefix?} | null: how a view's title is lettered under it on a sheet: its name in text type \
+         `name` (bold and underlined as that type is; its underline stands for the rule), its scale under it in text type \
+         `scale` (the name's where not given), after `scale_prefix` (\"ESC \" gives ESC 1 : 100). Null gives back the \
+         built-in title. Both are text types of the project's (`text_type`), which can't be deleted while it letters in them. \
+         Replies with the view title",
+        view_title_command,
+    )
+    .menu("View > Sheet Composition"),
     edit(
         "phase_filter",
         ui_msg!("Phase Filter"),
@@ -7504,7 +7537,38 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         (sc.categories, changed) = (given.iter().map(|k| category(k)).collect(), true);
     }
     if let Some(v) = named("fields", "name")? {
+        // A column's width, hidden and unit in its heading said wrong is named, as serde's message wouldn't.
+        for f in v.as_array().into_iter().flatten() {
+            let who = f.get("name").and_then(Value::as_str).unwrap_or("?");
+            if f.get("width").is_some_and(|w| !w.is_null() && !w.is_number()) {
+                return Err(bad(c, format!("field `{who}`: `width` is mm on paper, a number, not {}", f["width"])));
+            }
+            for key in ["hidden", "unit_in_heading"] {
+                if f.get(key).is_some_and(|b| !b.is_null() && !b.is_boolean()) {
+                    return Err(bad(c, format!("field `{who}`: `{key}` is true or false, not {}", f[key])));
+                }
+            }
+        }
         (sc.fields, changed) = (read("fields", v)?, true);
+    }
+    // How it is lettered on a sheet: `{title, headings, body, fill?}`, or null for our own lettering.
+    if let Some(v) = p.get("style") {
+        let style = if v.is_null() {
+            None
+        } else {
+            let mut v = v.clone();
+            let o = v
+                .as_object_mut()
+                .ok_or_else(|| bad(c, format!("`style` is {{title, headings, body, fill?}} or null, not {}", p["style"])))?;
+            if let Some(f) = o.get("fill").filter(|f| !f.is_null()).cloned() {
+                let rgb = colour(&f).ok_or_else(|| bad(c, format!("`fill` is \"#rrggbb\" or [r, g, b], each 0 to 255, not {f}")))?;
+                o.insert("fill".into(), json!(rgb));
+            }
+            Some(read::<schedule::Style>("style", v)?)
+        };
+        if style != sc.style {
+            (sc.style, changed) = (style, true);
+        }
     }
     if let Some(v) = named("filters", "field")? {
         (sc.filters, changed) = (read("filters", v)?, true);
@@ -16322,6 +16386,7 @@ fn room(s: &mut Session, p: &Value) -> R {
         })),
     };
     let mut r = Room::new(level, point, name, number.clone());
+    r.text_type = name_param(c, p, "text_type")?;
     r.type_name = type_param(c, p, m, "room")?;
     if !m.types.room.contains_key(&r.type_name) {
         let names: Vec<&str> = m.types.room.keys().map(String::as_str).collect();
@@ -16853,6 +16918,11 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
     let m = &s.model;
+    let text_type = name_param(c, p, "text_type")?;
+    // Refuse an unknown name before a bulk tag operation clones it for every host.
+    if text_type.as_ref().is_some_and(|name| !m.text_types.contains_key(name)) {
+        return Err(bad(c, "`text_type` must name a text type in the project; `text_type` lists them"));
+    }
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
     let label = string(c, p, "label")?.filter(|l| !l.trim().is_empty());
@@ -16900,6 +16970,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             offset: offset.unwrap_or_else(|| m.tag_offset(host)),
             leader,
             label: label.clone(),
+            text_type: text_type.clone(),
         })
         .collect();
     let m = s.model_mut();
@@ -17386,6 +17457,9 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             }
             m.text_types.remove(&name);
             rename_entry(m, &LibKind::TextType, &name, &to);
+            if let Some(v) = &mut m.view_title {
+                v.renamed(&name, &to);
+            }
             to
         }
         _ => name,
@@ -20699,6 +20773,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     let v = Section {
+        params: Default::default(),
         name: name.clone(),
         type_name: type_name.clone(),
         number: number.clone(),
@@ -20792,6 +20867,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             .clone()
             .or_else(|| if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None });
         let v = Section {
+            params: Default::default(),
             name: name.clone(),
             type_name: type_name.clone(),
             number: number.clone(),
@@ -20847,6 +20923,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None }
             });
             let v = Section {
+                params: Default::default(),
                 name: name.clone(),
                 type_name: type_name.clone(),
                 number: number.clone(),
@@ -20952,6 +21029,7 @@ fn detail_view(s: &mut Session, p: &Value) -> R {
     };
     let parent_guid = m.guid(parent);
     let id = s.model_mut().insert(Element::DetailView(DetailView {
+        params: Default::default(),
         name: name.clone(),
         parent: parent_guid,
         region,
@@ -21189,6 +21267,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     };
     let dependent = mode == "dependent";
     let new = PlanView {
+        params: Default::default(),
         level,
         name: name.clone(),
         primary: false,
@@ -21550,7 +21629,15 @@ fn new_sheet(s: &mut Session, p: &Value) -> R {
         Some(v) => field_values(c, "fields", v, &BTreeMap::new())?,
         None => BTreeMap::new(),
     };
-    let id = s.model_mut().insert(Element::Sheet(Sheet { number: number.clone(), name, size, orientation, title_block, fields }));
+    let id = s.model_mut().insert(Element::Sheet(Sheet {
+        params: Default::default(),
+        number: number.clone(),
+        name,
+        size,
+        orientation,
+        title_block,
+        fields,
+    }));
     Ok(json!({"id": id, "number": number}))
 }
 
@@ -25201,6 +25288,22 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
+fn browser_organization(s: &mut Session, p: &Value) -> R {
+    let c = "browser_organization";
+    if !p.is_object() {
+        return Err(bad(c, "params are {views?, sheets?, schedules?}"));
+    }
+    crate::browser::command(s.model_mut(), p).map_err(|e| bad(c, e))
+}
+
+fn view_title_command(s: &mut Session, p: &Value) -> R {
+    let c = "view_title";
+    if !p.is_object() && !p.is_null() {
+        return Err(bad(c, "params are {name, scale?, scale_prefix?} or null"));
+    }
+    crate::view_title::command(s.model_mut(), p).map_err(|e| bad(c, e))
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
@@ -28499,6 +28602,7 @@ fn rename(s: &mut Session, p: &Value) -> R {
                 let l = m.level(level).ok_or_else(|| bad(c, "there's no such level"))?;
                 let level_guid = m.guid(level);
                 let view = PlanView {
+                    params: Default::default(),
                     level: level_guid,
                     name: to.clone(),
                     primary: true,

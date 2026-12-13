@@ -103,8 +103,8 @@ fn the_print_sets_window_saves_as_renames_and_deletes_a_set() {
     pick(&mut h, Role::CheckBox, "Sheets");
     assert!(h.query_by_label(&title).is_none());
     pick(&mut h, Role::CheckBox, "Sheets");
-    // Check All, then Save.
-    press(&mut h, "Check All");
+    // Select All, then Save.
+    press(&mut h, "Select All");
     // The window's Save, not the title bar's.
     h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click();
     h.run();

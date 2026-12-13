@@ -164,6 +164,16 @@ impl BimApp {
                 let kind = TABS[d.tab].0;
                 let rows = d.rows();
                 ui.columns(2, |cols| {
+                    if let Some(on) = crate::popup::selection_buttons(&mut cols[0], !rows.is_empty()) {
+                        for row in &rows {
+                            let key = (kind.to_string(), row["name"].as_str().unwrap_or_default().to_string());
+                            if on {
+                                d.checked.insert(key);
+                            } else {
+                                d.checked.remove(&key);
+                            }
+                        }
+                    }
                     ScrollArea::vertical()
                         .id_salt("asset-rows")
                         .min_scrolled_height(LIST)

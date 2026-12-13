@@ -12,11 +12,145 @@ use bimcraft_core::sample::SAMPLE;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::NodeT;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 mod parameter_precision;
+
+#[test]
+fn bulk_selection_helper_handles_empty_and_read_only_lists() {
+    let mut h = Harness::builder().build_ui_state(
+        |ui, state: &mut (Vec<bool>, bool)| {
+            if let Some(on) = crate::popup::selection_buttons(ui, state.1 && !state.0.is_empty()) {
+                state.0.fill(on);
+            }
+        },
+        (vec![true, false], true),
+    );
+    h.run();
+    h.get_by_label("Select None").click();
+    h.run();
+    assert_eq!(h.state().0, vec![false, false]);
+    h.get_by_label("Select All").click();
+    h.run();
+    assert_eq!(h.state().0, vec![true, true]);
+    h.state_mut().1 = false;
+    h.run();
+    assert!(h.get_by_label("Select All").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Select None").accesskit_node().is_disabled());
+    h.state_mut().0.clear();
+    h.state_mut().1 = true;
+    h.run();
+    assert!(h.get_by_label("Select All").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Select None").accesskit_node().is_disabled());
+}
+
+#[test]
+fn bulk_selection_filter_clears_and_restores_the_dialog_outcome() {
+    let mut h = app(BOX);
+    let mut selected = ids(&h, "wall");
+    let door = h.state_mut().session.execute("door", &json!({"wall": selected[0], "offset": 2000})).unwrap()["id"].as_u64().unwrap();
+    selected.push(door);
+    for on in [false, true] {
+        h.state_mut().selection = selected.clone();
+        h.state_mut().open_filter();
+        h.run();
+        press(&mut h, "Select None");
+        assert_eq!(h.state().selection_filter.as_ref().unwrap().off.len(), 2);
+        if on {
+            press(&mut h, "Select All");
+            assert!(h.state().selection_filter.as_ref().unwrap().off.is_empty());
+        }
+        press(&mut h, "OK");
+        assert_eq!(h.state().selection, if on { selected.clone() } else { vec![] });
+    }
+}
+
+#[test]
+fn bulk_selection_dialogs_in_both_profiles_and_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_BULK_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (profile, make) in [("compact", bimcraft as fn(&str) -> Harness<'static, BimApp>), ("tabs", app)] {
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("light-canvas", true, true)] {
+            let mut h = make(BOX);
+            h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.set_size(vec2(1600.0, 1000.0));
+            h.state_mut().selection = ids(&h, "wall");
+            h.state_mut().open_filter();
+            h.run();
+            for label in ["Select All", "Select None"] {
+                assert!(h.query_by_role_and_label(Role::Button, label).is_some());
+            }
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("filter-{profile}-{look}.png"))).unwrap();
+            h.state_mut().selection_filter = None;
+            h.state_mut().open_graphics(0);
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("categories-{profile}-{look}.png"))).unwrap();
+            h.state_mut().vg_dialog = None;
+            h.state_mut().open_print_sets(None);
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("print-sets-{profile}-{look}.png"))).unwrap();
+        }
+    }
+}
+
+#[test]
+fn bulk_selection_categories_apply_together_and_undo_once() {
+    let mut h = app(BOX);
+    let before = h.state().session.history().len();
+    shortcut(&mut h, "VV");
+    press(&mut h, "Select None");
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Walls").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    assert!(plan_graphics(&h, 100000).is_default());
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.history().len(), before + 1);
+    assert!(bimcraft_core::graphics::MODEL.iter().all(|c| plan_graphics(&h, 100000).hides(c)));
+    shortcut(&mut h, "VV");
+    press(&mut h, "Select All");
+    press(&mut h, "OK");
+    assert!(bimcraft_core::graphics::MODEL.iter().all(|c| !plan_graphics(&h, 100000).hides(c)));
+    assert_eq!(h.state().session.history().len(), before + 2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(plan_graphics(&h, 100000).hides("wall"));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(!plan_graphics(&h, 100000).hides("wall"));
+}
+
+#[test]
+fn bulk_selection_print_views_save_together_and_undo_once() {
+    let mut h = app(BOX);
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().session.execute("print_set", &json!({"name": "Issue", "views": [level]})).unwrap();
+    let before = h.state().session.history().len();
+    h.state_mut().open_print_sets(Some("Issue".into()));
+    h.run();
+    press(&mut h, "Select None");
+    assert!(h.state().print_sets.as_ref().unwrap().checked.is_empty());
+    h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click();
+    h.run();
+    assert!(h.state().session.model.print_sets["Issue"].views.is_empty());
+    assert_eq!(h.state().session.history().len(), before + 1);
+    press(&mut h, "Select All");
+    let count = h.state().printables().len();
+    assert_eq!(h.state().print_sets.as_ref().unwrap().checked.len(), count);
+    h.get_all_by_label("Save").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().click();
+    h.run();
+    assert_eq!(h.state().session.model.print_sets["Issue"].views.len(), count);
+    assert_eq!(h.state().session.history().len(), before + 2);
+    h.state_mut().print_sets = None;
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(h.state().session.model.print_sets["Issue"].views.is_empty());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(h.state().session.model.print_sets["Issue"].views.len(), 1);
+}
 
 use crate::context::Action;
 use crate::{BimApp, Sheet, Tab, Tool};
@@ -1448,7 +1582,8 @@ fn keys_for_tools_bimcraft_lacks_are_bound_to_nothing_rather_than_to_another_too
 
 #[test]
 fn the_level_and_grid_tools_add_datums() {
-    let mut h = app("");
+    // Wide: at 1280 the Architecture tab hands Datum's Grid over to the panel's list.
+    let mut h = wide("");
     tool(&mut h, "Level");
     assert_eq!(h.get_by_label("Elevation").value().as_deref(), Some("6000"), "the Options Bar proposes the next elevation");
     press(&mut h, "Create");
@@ -1546,7 +1681,11 @@ fn new_asks_before_dropping_unsaved_changes() {
 
 #[test]
 fn the_ribbon_has_revit_tabs_and_a_contextual_tab_for_the_tool_or_selection() {
+    // 1920 wide: a selected wall's Modify tab, with the reference's Geometry, Controls, Measure and Create panels, shows Delete
+    // on the ribbon only this wide.
     let mut h = wide(SAMPLE);
+    h.set_size(vec2(1920.0, 800.0));
+    h.run();
     for label in ["File", "Architecture", "View", "Wall"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
@@ -2811,6 +2950,9 @@ fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
 #[test]
 fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     let mut h = app_at(BOX, 0.05);
+    // Wide: at 1280 the View tab hands Sheet Composition's tools over to the panel's list.
+    h.set_size(vec2(1600.0, 800.0));
+    h.run();
     press(&mut h, "View");
     press(&mut h, "Sheet");
     let sheets = ids(&h, "sheet");
@@ -3831,7 +3973,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         h.run();
         let tr = |en: &'static str| crate::lang::translated_in(l, en).unwrap_or(en);
         let mut missed = Vec::new();
-        for tab in ["Architecture", "Annotate", "Massing", "View", "Manage", "Modify"] {
+        for tab in ["Architecture", "Annotate", "Massing & Site", "View", "Manage", "Modify"] {
             press(&mut h, tr(tab));
             missed.extend(english(&h, l));
         }
@@ -3866,7 +4008,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         }
         // The Mass tool with its Options Bar and prompts, and the Massing tab with a mass selected.
         key(&mut h, Key::Escape);
-        press(&mut h, tr("Massing"));
+        press(&mut h, tr("Massing & Site"));
         press(&mut h, tr("Mass"));
         click(&mut h, P2(4000.0, 3000.0));
         missed.extend(english(&h, l));
@@ -3875,7 +4017,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         key(&mut h, Key::Escape);
         key(&mut h, Key::Escape);
         click(&mut h, P2(2000.0, 1000.0));
-        press(&mut h, tr("Massing"));
+        press(&mut h, tr("Massing & Site"));
         missed.extend(english(&h, l));
         // Project Parameters; New Schedule; a schedule, its properties' every tab.
         key(&mut h, Key::Escape);
@@ -5972,7 +6114,7 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     // The search narrows the rows; None hides what it found and no more.
     type_role(&mut h, Role::TextInput, "Category name search:", "wal");
     assert!(h.query_by_role_and_label(Role::CheckBox, "Floors").is_none());
-    press(&mut h, "None");
+    press(&mut h, "Select None");
     press(&mut h, "OK");
     let g = plan_graphics(&h, 100000);
     assert!(g.categories["floor"].halftone && g.categories["floor"].cut.fill.is_none());
@@ -5980,7 +6122,7 @@ fn visibility_graphics_is_a_table_each_cell_overriding_its_own_part() {
     // Invert shows them again and hides the rest; All shows everything.
     shortcut(&mut h, "VV");
     press(&mut h, "Invert");
-    press(&mut h, "All");
+    press(&mut h, "Select All");
     press(&mut h, "OK");
     assert!(!plan_graphics(&h, 100000).hides("wall"));
     // Object Styles… stands in its place, for what isn't overridden, and gives it back as it was.
@@ -6572,16 +6714,14 @@ fn ph_and_do_open_phasing_and_design_options_and_so_do_the_manage_tabs_buttons()
 #[test]
 fn a_ribbon_tab_wider_than_the_window_folds_its_last_panels_to_buttons_that_list_their_tools() {
     let mut h = app(BOX);
-    // Narrow enough that Manage folds its last panels: at 970 Settings, handing its last tools over, makes room enough for
-    // Design Options to stay whole.
-    h.set_size(vec2(945.0, 800.0));
+    // Narrow enough that Manage folds its later panels, Design Options among them, while Settings keeps its first tools.
+    h.set_size(vec2(1280.0, 800.0));
     h.run();
     let window = h.ctx.content_rect().right();
-    // Set, not pressed: this narrow, the tab strip clips the Manage tab (its button runs from about 924 to 993, past the strip's
-    // end), so a click on it lands outside the strip and does nothing, upstream too.
+    // Set, not pressed: the tab strip may clip the Manage tab, and a click outside the strip does nothing.
     h.state_mut().tab = Tab::Manage;
     h.run();
-    assert!(h.query_by_label("Design Options").is_none(), "the last panel is folded at {window}");
+    assert!(h.query_by_label("Design Options").is_none(), "a later panel is folded at {window}");
     assert!(h.get_by_label("Design Options ▾").rect().right() <= window, "to one button, in the window");
     assert!(h.get_by_label("Materials").rect().left() >= 0.0, "and the first panel is as it was");
     // The folded panel lists its tools, and a tool there works as on the ribbon.
@@ -6608,8 +6748,8 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
         h.state_mut().tab = tab;
         h.run();
         if tool == "Place View" {
-            // It places a view on a sheet that is open.
-            press(&mut h, "Sheet");
+            // It places a view on a sheet that is open, made from the same list.
+            from_list(&mut h, panel, "Sheet");
         }
         from_list(&mut h, panel, tool);
         if h.query_by_label(choice).is_none() {
@@ -7322,7 +7462,7 @@ fn the_door_tool_places_the_projects_single_door_of_a_family_and_the_type_select
 
 /// A tool or button from the Massing tab.
 fn massing(h: &mut Harness<BimApp>, label: &str) {
-    press(h, "Massing");
+    press(h, "Massing & Site");
     press(h, label);
 }
 
@@ -7488,6 +7628,7 @@ mod reinforce;
 mod renovation;
 mod revit;
 mod ribbon_fit;
+mod ribbon_layout;
 mod rooms;
 mod run_script_shortcut;
 mod scale;
@@ -8699,4 +8840,46 @@ fn the_3d_memory_note_in_three_looks() {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("heavy-{name}.png"))).unwrap();
     }
+}
+
+#[test]
+fn the_browser_files_views_sheets_and_schedules_under_their_group() {
+    let mut h = app(&format!(
+        "{BOX}\n\
+         parameter {{\"name\": \"Group\", \"kind\": \"text\", \"categories\": [\"planview\", \"section\", \"view3d\", \"sheet\", \"schedule\"]}}\n\
+         sheet {{\"number\": \"EST-B-002\", \"name\": \"COLUMNAS\", \"size\": \"ISO A0\"}}\n\
+         @cut = section {{\"start\": [0, -1000], \"end\": [8000, -1000], \"name\": \"CORTE A\"}}\n\
+         section {{\"start\": [0, 7000], \"end\": [8000, 7000], \"name\": \"CORTE B\"}}\n\
+         @ho = schedule {{\"name\": \"HO.03 COLUMNAS\", \"category\": \"structuralcolumns\"}}\n\
+         modify {{\"id\": \"@cut\", \"params\": {{\"Group\": \"B - 02. COLUMNAS\"}}}}\n\
+         modify {{\"id\": \"@ho\", \"params\": {{\"Group\": \"B - 02. COLUMNAS\"}}}}"
+    ));
+    let sheet = find(&h, |e| matches!(e, Element::Sheet(s) if s.number == "EST-B-002"));
+    h.state_mut().session.execute("modify", &serde_json::json!({"id": sheet, "params": {"Group": "B - 02. COLUMNAS"}})).unwrap();
+    assert!(h.query_by_label("B - 02. COLUMNAS").is_none(), "listed by kind until the project groups it");
+    h.state_mut()
+        .session
+        .execute(
+            "browser_organization",
+            &serde_json::json!({"views": {"group_by": ["Group"]}, "sheets": {"group_by": ["Group"]}, "schedules": {"group_by": ["Group"]}}),
+        )
+        .unwrap();
+    h.run();
+    let tree = h.state().browser_outline();
+    // Whether some folder named `group` (one in each tree) holds `leaf`.
+    let under = |group: &str, leaf: &str| {
+        tree.iter()
+            .enumerate()
+            .filter(|(_, (depth, l))| l == group && *depth > 0)
+            .any(|(at, (depth, _))| tree[at + 1..].iter().take_while(|(d, _)| d > depth).any(|(_, l)| l == leaf))
+    };
+    assert!(under("B - 02. COLUMNAS", "CORTE A"), "{tree:?}");
+    assert!(under("B - 02. COLUMNAS", "HO.03 COLUMNAS"), "{tree:?}");
+    assert!(under("B - 02. COLUMNAS", "EST-B-002 - COLUMNAS"), "{tree:?}");
+    assert!(under(bimcraft_core::browser::NO_VALUE, "CORTE B"), "a view with no group: {tree:?}");
+    // Inside a group, views keep their kind's folder.
+    assert!(under("B - 02. COLUMNAS", "Sections (Building Section)"), "{tree:?}");
+    // A grouped row opens as before.
+    browse(&mut h, "CORTE A");
+    assert!(matches!(h.state().sheet, Sheet::Section(_)));
 }

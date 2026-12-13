@@ -9,8 +9,22 @@ use bimcraft_assistant::net::Net;
 use bimcraft_assistant::testing::Fake;
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 const KEY: &str = "sk-test-0123456789abcdef";
+
+#[test]
+fn bulk_selection_tables_can_stay_empty_and_recover() {
+    let mut h = loaded();
+    h.state_mut().classification.as_mut().unwrap().tab = crate::classification::Tab::Agent;
+    h.run();
+    press(&mut h, "Select None");
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Uniclass Ss").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    assert!(h.get_by_label("Copy Brief").accesskit_node().is_disabled());
+    press(&mut h, "Select All");
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Uniclass Ss").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    assert!(!h.get_by_label("Copy Brief").accesskit_node().is_disabled());
+}
 
 const SS: &str = "Code,Group,Sub group,Section,Object,Title\n\
     Ss_25,25,,,,Wall and barrier systems\n\

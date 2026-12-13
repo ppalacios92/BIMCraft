@@ -158,7 +158,7 @@ fn stage(r: &Request, cancelled: Cancelled<'_>) -> Result<Option<Staged3>, Strin
     if r.display.temp.host() {
         graphics.categories.insert("wall".into(), hidden);
     }
-    s.model_mut().insert(Element::View3D(View3D {
+    s.model_mut().insert(Element::View3D(View3D { params: Default::default(),
         name: "{3D}".into(),
         azimuth: AZIMUTH,
         elevation: ELEVATION,

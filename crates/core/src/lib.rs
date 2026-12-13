@@ -22,6 +22,9 @@ pub mod bima;
 pub mod bimc;
 pub mod bounds;
 pub mod bridge;
+pub mod browser;
+#[cfg(test)]
+mod browser_tests;
 pub mod building_demand;
 pub mod cad;
 #[cfg(test)]
@@ -325,6 +328,8 @@ mod scale_tests;
 #[cfg(test)]
 mod scene_memory_tests;
 pub mod schedule;
+#[cfg(test)]
+mod schedule_style_tests;
 pub mod scope_box;
 #[cfg(test)]
 mod scope_box_tests;
@@ -388,6 +393,9 @@ pub mod view3d;
 pub mod view_range;
 #[cfg(test)]
 mod view_range_tests;
+pub mod view_title;
+#[cfg(test)]
+mod view_title_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
 #[cfg(test)]
@@ -428,6 +436,8 @@ mod panel_schedule_tests;
 #[cfg(test)]
 mod panel_tests;
 #[cfg(test)]
+mod plan_fill_tests;
+#[cfg(test)]
 mod plan_view_tests;
 #[cfg(test)]
 mod purge_tests;
@@ -439,6 +449,8 @@ mod structure_tests;
 pub mod survey;
 #[cfg(test)]
 mod survey_tests;
+#[cfg(test)]
+mod tag_lettering_tests;
 #[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]

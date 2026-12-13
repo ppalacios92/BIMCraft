@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Duct</title>
+<g transform="translate(0.24 0.24) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 9 9 4h12l-6 5z" fill="#f4f4f2"/>
+<path d="M15 9l6-5v9l-6 5z" fill="#dededc"/>
+<path d="M3 9h12v9H3z" fill="#f4f4f2"/>
+<path d="M6 13.5h6 M10.5 12l1.5 1.5-1.5 1.5" fill="none"/>
+</g>
+</g>
+</svg>

@@ -11,6 +11,7 @@ use egui::{
     Align, Button, CollapsingHeader, Key, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2,
 };
 
+use bimcraft_core::browser::{self, Tree};
 use bimcraft_core::model::{Element, Id, MAX_TEXT};
 use bimcraft_core::schedule;
 
@@ -1336,15 +1337,15 @@ impl BimApp {
         let wants = |t: Tab| tab == Tab::All || tab == t;
         let mut out = Vec::new();
         if wants(Tab::Views) {
-            out.push(self.views_node());
+            out.push(self.organized(Tree::Views, self.views_node()));
         }
         if wants(Tab::Schedules) {
-            out.push(self.schedules_node());
+            out.push(self.organized(Tree::Schedules, self.schedules_node()));
         }
         if wants(Tab::Sheets) && (tab == Tab::Sheets || !self.sheets().is_empty()) {
             let sheets =
                 self.sheets().into_iter().map(|(id, name)| self.view_leaf(&name, Sheet::Paper(id)).renamed(Ren::Sheet(id))).collect();
-            out.push(Node::group(t("Sheets (all)"), true, sheets));
+            out.push(self.organized(Tree::Sheets, Node::group(t("Sheets (all)"), true, sheets)));
         }
         if wants(Tab::Families) {
             out.push(self.families_node(tab == Tab::Families));
@@ -1371,6 +1372,92 @@ impl BimApp {
         if tab != Tab::All && out.len() == 1 {
             return out.pop().map(|n| n.kids).unwrap_or_default();
         }
+        out
+    }
+
+    /// `root`, one of the browser's trees, as the project organizes it ([`browser::path`]): its rows filed in a folder for each
+    /// value of the parameters it is grouped by, the folders in order of their names. A row keeps the folder of its kind
+    /// (Floor Plans, Sections…) inside its group, and the rows keep their order. Listed by kind, it is as it was.
+    fn organized(&self, tree: Tree, mut root: Node) -> Node {
+        let m = &self.session.model;
+        let Some(grouping) = m.browser.of(tree) else { return root };
+        let depth = grouping.group_by.len();
+        // Every row, with the folder of its kind under the root (none for a row right under it).
+        fn rows(node: Node, kind: Option<String>, out: &mut Vec<(Option<String>, Node)>) {
+            if node.kids.is_empty() && !matches!(node.act, Act::Group) {
+                out.push((kind, node));
+                return;
+            }
+            for kid in node.kids {
+                rows(kid, kind.clone(), out);
+            }
+        }
+        let mut all = Vec::new();
+        for kid in std::mem::take(&mut root.kids) {
+            let kind = (matches!(kid.act, Act::Group)).then(|| kid.label.clone());
+            rows(kid, kind, &mut all);
+        }
+        // The folders, each a path of values, then its kinds in the order they first come, then the rows.
+        type Kinds = Vec<(Option<String>, Vec<Node>)>;
+        let mut folders: std::collections::BTreeMap<Vec<String>, Kinds> = std::collections::BTreeMap::new();
+        for (kind, row) in all {
+            let id = BrowserSel::of(&row.act).and_then(|sel| match sel {
+                BrowserSel::View(pick) => pick.element(),
+                BrowserSel::Element(id) => Some(id),
+                _ => None,
+            });
+            let path = id.and_then(|id| browser::path(m, tree, id)).unwrap_or_else(|| vec![browser::NO_VALUE.to_string(); depth]);
+            let kinds = folders.entry(path).or_default();
+            match kinds.iter_mut().find(|(k, _)| *k == kind) {
+                Some((_, rows)) => rows.push(row),
+                None => kinds.push((kind, vec![row])),
+            }
+        }
+        // Built from the innermost folder out.
+        fn nest(path: &[String], kids: Vec<Node>) -> Node {
+            match path.split_last() {
+                Some((last, [])) => Node::group(last, true, kids),
+                Some((last, rest)) => nest(rest, vec![Node::group(last, true, kids)]),
+                None => Node::group("", true, kids),
+            }
+        }
+        let mut out = root;
+        for (path, kinds) in folders {
+            let kids: Vec<Node> = kinds
+                .into_iter()
+                .flat_map(|(kind, rows)| match kind {
+                    Some(kind) => vec![Node::group(&kind, true, rows)],
+                    None => rows,
+                })
+                .collect();
+            merge(&mut out.kids, nest(&path, kids));
+        }
+        // A folder already there takes the new one's rows, so two paths that share their outer values share its folder.
+        fn merge(into: &mut Vec<Node>, node: Node) {
+            let folder = |n: &Node| matches!(n.act, Act::Group);
+            match into.iter_mut().find(|n| folder(n) && folder(&node) && n.label == node.label) {
+                Some(there) => {
+                    for kid in node.kids {
+                        merge(&mut there.kids, kid);
+                    }
+                }
+                None => into.push(node),
+            }
+        }
+        out
+    }
+
+    /// The browser's rows as drawn, each with how deep it is: what a test reads of the tree.
+    #[cfg(test)]
+    pub(crate) fn browser_outline(&self) -> Vec<(usize, String)> {
+        fn walk(nodes: &[Node], depth: usize, out: &mut Vec<(usize, String)>) {
+            for n in nodes {
+                out.push((depth, n.label.clone()));
+                walk(&n.kids, depth + 1, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.browser_tree(), 0, &mut out);
         out
     }
 

@@ -718,6 +718,11 @@ impl BimApp {
     /// app bar's Palettes menu. The Tools palette is no palette but the tools' surface, so it is left out here as the ribbon is; a
     /// layout that closed it (a preset, an older file) comes back with **Reset Palette Layout**.
     pub(crate) fn palette_switches(&mut self, ui: &mut Ui) {
+        if let Some(on) = crate::popup::selection_buttons(ui, true) {
+            for p in Palette::switchable() {
+                self.show_palette(p, on);
+            }
+        }
         for p in Palette::switchable() {
             let mut on = self.docking.shown(p);
             if ui.checkbox(&mut on, p.title()).changed() {

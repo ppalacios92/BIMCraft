@@ -55,6 +55,51 @@ pub struct Field {
     /// Summed in a totals row under the rows, and over each group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub total: bool,
+    /// Its column's width on a sheet, mm on paper ([`MIN_WIDTH`] to [`MAX_WIDTH`]); as wide as its widest text where none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    /// No column of its own: it still sorts, groups and filters the rows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    /// A length's, an area's or a volume's unit said once in its heading (`Volume (m³)`) on a sheet, its cells bare numbers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unit_in_heading: bool,
+}
+
+/// The narrowest and the widest a column on a sheet is given, mm on paper.
+pub const MIN_WIDTH: f64 = 2.0;
+pub const MAX_WIDTH: f64 = 1000.0;
+
+/// How a schedule is lettered on a sheet: the text types of its title, its headings and its body (their fonts, sizes, weights
+/// and colours), and the colour its title's row is filled with. Without one, our own lettering at fixed sizes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Style {
+    /// The text type of its title.
+    pub title: String,
+    /// The text type of its columns' headings.
+    pub headings: String,
+    /// The text type of its rows and totals.
+    pub body: String,
+    /// The colour behind its title; none, the paper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<[u8; 3]>,
+}
+
+impl Style {
+    /// Its text types: the title's, the headings' and the body's.
+    pub fn text_types(&self) -> [&str; 3] {
+        [&self.title, &self.headings, &self.body]
+    }
+
+    /// Follows text type `from` renamed `to`.
+    pub fn renamed(&mut self, from: &str, to: &str) {
+        for t in [&mut self.title, &mut self.headings, &mut self.body] {
+            if t == from {
+                to.clone_into(t);
+            }
+        }
+    }
 }
 
 /// How a filter holds a field's value up to its own.
@@ -901,6 +946,9 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 /// or calculated from them (each once, formulas reading numbers, none coming back to itself), its
 /// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds.
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
+    if let Some(st) = &sc.style {
+        check_style(m, st)?;
+    }
     if let Some(t) = &sc.takeoff {
         if category(&sc.of) != "takeoff" {
             return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));
@@ -997,7 +1045,52 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(s) = sc.sort.iter().find(|s| !kinds.contains_key(s.field.as_str())) {
         return Err(format!("sorting: {}", unknown(&s.field)));
     }
+    check_columns(&fields, &kinds)
+}
+
+/// Whether style `st` letters in text types `m` has.
+fn check_style(m: &Model, st: &Style) -> Result<(), String> {
+    for t in st.text_types() {
+        if !m.text_types.contains_key(t) {
+            let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+            return Err(format!(
+                "its style letters in text type `{t}`, which the project hasn't (it has: {}); make it with `text_type` or name another",
+                there.join(", ")
+            ));
+        }
+    }
     Ok(())
+}
+
+/// Whether `fields`, of these `kinds`, are sound as a sheet's columns: a width on paper within reason, a unit in the heading
+/// only of what has one, and one column shown at least.
+fn check_columns(fields: &[Field], kinds: &BTreeMap<&str, Kind>) -> Result<(), String> {
+    for f in fields {
+        if let Some(w) = f.width.filter(|w| !(w.is_finite() && (MIN_WIDTH..=MAX_WIDTH).contains(w))) {
+            return Err(format!("field `{}`: `width` is mm on paper, from {MIN_WIDTH} to {MAX_WIDTH}, not {w}", f.name));
+        }
+        if f.unit_in_heading && !matches!(kinds.get(f.name.as_str()), Some(Kind::Length | Kind::Area | Kind::Volume)) {
+            let k = kinds.get(f.name.as_str()).copied().unwrap_or_default();
+            return Err(format!(
+                "field `{}` holds {}; only a length, an area or a volume puts its unit in its heading (`unit_in_heading`)",
+                f.name,
+                holding(k)
+            ));
+        }
+    }
+    if !fields.is_empty() && fields.iter().all(|f| f.hidden) {
+        return Err("every field is hidden; a schedule shows one column at least".into());
+    }
+    Ok(())
+}
+
+/// The fields of schedule `sc` that have a column, in order: its own or its category's, less the hidden; none for a takeoff,
+/// whose columns are its own.
+pub(crate) fn shown_fields(sc: &Schedule) -> Vec<Field> {
+    if sc.takeoff.is_some() {
+        return Vec::new();
+    }
+    chosen(sc, &category(&sc.of)).into_iter().filter(|f| !f.hidden).collect()
 }
 
 /// Whether filter `flt` is sound for fields of these `kinds`: a field there is, compared as what it
@@ -1500,7 +1593,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             last = Some(keys);
         }
         let ids = groups.iter().map(|(_, ids)| ids.clone()).collect();
-        let rows = groups
+        let rows: Vec<Vec<Value>> = groups
             .into_iter()
             .map(|(g, _)| {
                 fields
@@ -1523,12 +1616,24 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     } else {
         rows.into_iter().map(|(cells, _, id)| (cells, vec![id])).unzip()
     };
+    // A hidden field has sorted, grouped and filtered the rows: its column goes now.
+    let shown: Vec<bool> = fields.iter().map(|f| !f.hidden).collect();
+    let keep = |cells: Vec<Value>| -> Vec<Value> { cells.into_iter().zip(&shown).filter(|(_, s)| **s).map(|(v, _)| v).collect() };
+    let columns = columns.into_iter().zip(&shown).filter(|(_, s)| **s).map(|(c, _)| c).collect();
+    let rows = rows.into_iter().map(keep).collect();
+    let totals = totals.map(keep);
     Ok(Table { columns, rows, ids, totals })
 }
 
 /// What field `name` of category `cat` sorts and groups by, where a row's value for it is `v`: a phase, its place
-/// in the project's order (a phase never taken down comes after every phase), not its name; the rest, itself.
+/// in the project's order (a phase never taken down comes after every phase), not its name; a level, its place from the
+/// lowest up (a name that is no level's comes after every level), not its name; the rest, itself.
 fn sorts_as(m: &Model, cat: &str, name: &str, v: Value) -> Value {
+    if name == LEVEL.0 && own_field(cat, name) {
+        let levels = m.levels();
+        let place = v.as_str().and_then(|n| levels.iter().position(|(_, l)| l.name == n)).unwrap_or(levels.len());
+        return serde_json::json!(place);
+    }
     if !matches!(name, phasing::CREATED | phasing::DEMOLISHED) || !own_field(cat, name) {
         return v;
     }
@@ -1996,5 +2101,45 @@ mod tests {
             totals: Some(vec![Value::Null, json!(1.5)]),
         };
         assert_eq!(to_csv(&t), "Name,Area (m²)\n\"A, B\",1.5\n\"say \"\"hi\"\"\",\n,1.5\n");
+    }
+}
+
+#[cfg(test)]
+mod level_order_tests {
+    use crate::engine::Session;
+    use serde_json::{Value, json};
+
+    fn run(s: &mut Session, c: &str, p: Value) -> Value {
+        s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
+    }
+
+    /// Three levels whose names sort the other way from their heights, a wall on each.
+    fn storeys() -> Session {
+        let mut s = Session::new();
+        for (name, z) in [("PISO 10", 31500.0), ("SUBSUELO 1", -3000.0), ("PISO 2", 3500.0), ("PLANTA BAJA", 0.0)] {
+            run(&mut s, "level", json!({"name": name, "elevation": z}));
+            run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "level": name, "height": 3000}));
+        }
+        s
+    }
+
+    fn levels(t: &Value) -> Vec<String> {
+        t["rows"].as_array().into_iter().flatten().map(|r| r[0].as_str().unwrap_or_default().to_string()).collect()
+    }
+
+    #[test]
+    fn a_schedule_sorted_by_level_lists_levels_by_height_not_by_name() {
+        let mut s = storeys();
+        let t = run(&mut s, "schedule", json!({"name": "W", "category": "walls", "fields": ["Level", "Length"], "sort": ["Level"]}));
+        let got: Vec<String> = levels(&t).into_iter().filter(|l| l != "Level 1" && l != "Level 2").collect();
+        assert_eq!(got, ["SUBSUELO 1", "PLANTA BAJA", "PISO 2", "PISO 10"]);
+        let t = run(
+            &mut s,
+            "schedule",
+            json!({"name": "G", "category": "walls", "fields": ["Level", "Length"],
+                                                "sort": [{"field": "Level", "descending": true}], "grouped": true}),
+        );
+        let got: Vec<String> = levels(&t).into_iter().filter(|l| l != "Level 1" && l != "Level 2").collect();
+        assert_eq!(got, ["PISO 10", "PISO 2", "PLANTA BAJA", "SUBSUELO 1"]);
     }
 }

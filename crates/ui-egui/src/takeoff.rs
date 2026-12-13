@@ -51,6 +51,9 @@ impl BimApp {
             popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Categories:"));
+                if let Some(on) = crate::popup::selection_buttons(ui, !d.categories.is_empty()) {
+                    d.categories.fill(on);
+                }
                 for (i, cat) in CATEGORIES.iter().enumerate() {
                     ui.checkbox(&mut d.categories[i], lang::category(cat, true));
                 }

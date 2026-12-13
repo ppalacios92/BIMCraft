@@ -942,10 +942,11 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
                 .selected_text(t("Choose Amendments…"))
                 .width(220.0)
                 .show_ui(ui, |ui| {
+                    let bulk = crate::popup::selection_buttons(ui, !open.is_empty());
                     for c in &open {
-                        let mut on = list.contains(&c.code);
+                        let mut on = bulk.unwrap_or_else(|| list.contains(&c.code));
                         let label = if c.edition.is_empty() { c.title() } else { format!("{} · {}", c.title(), c.edition) };
-                        if ui.checkbox(&mut on, label).clicked() {
+                        if ui.checkbox(&mut on, label).clicked() || bulk.is_some() {
                             if on {
                                 // What it stands over first, where that is an amendment not chosen yet.
                                 let mut chain = vec![c.code.clone()];

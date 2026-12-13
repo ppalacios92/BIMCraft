@@ -6886,6 +6886,7 @@ impl BimApp {
             &Tool::Section(Some(start)) => {
                 let end = self.found(sc, q, &[start], shift);
                 sketched(&Element::Section(Section {
+                    params: Default::default(),
                     name: m.free_view_name("Section", true),
                     type_name: None,
                     number: None,
@@ -6913,6 +6914,7 @@ impl BimApp {
                     // The edge it would look at, and the mark where it would stand.
                     p.line_segment([sc.screen(line.0), sc.screen(line.1)], stroke);
                     sketched(&Element::Elevation(Section {
+                        params: Default::default(),
                         name,
                         type_name: None,
                         number: None,
@@ -7163,6 +7165,7 @@ impl BimApp {
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,
+                        text_type: None,
                     }));
                 }
                 return;
